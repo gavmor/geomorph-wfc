@@ -37,7 +37,6 @@ class Piece:
     cw: int  # width in cells after rotation
     ch: int
 
-
 @dataclass(frozen=True)
 class Chunk:
     piece: int  # index into TileSet.pieces, -1 for the empty chunk
@@ -101,6 +100,7 @@ class TileSet:
         either = hull[:, None] | hull[None, :] | is_out[:, None] | is_out[None, :]
         outside = (hull[:, None] & is_out[None, :]) | (is_out[:, None] & hull[None, :]) | (is_out[:, None] & is_out[None, :])
         match = np.where(either, outside, match)
+        self.match = match  # (n_ext, n_ext): may socket a face socket b across a shared edge?
         for d in range(4):
             ids = self.ext_id[OPPOSITE[d]]  # neighbour's facing socket
             ok = np.zeros((self.n_ext, n), dtype=bool)
@@ -185,3 +185,4 @@ def load_tileset(root: str | Path, rotations: tuple[int, ...] = (0, 1, 2, 3), li
     out = OUTSIDE * SEGS_PER_CELL
     chunks.append(Chunk(-1, 0, 0, (out, out, out, out)))
     return TileSet(pieces, chunks)
+

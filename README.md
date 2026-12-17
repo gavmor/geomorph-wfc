@@ -1,67 +1,55 @@
 # geomorph-wfc
 
-Wave function collapse over Robert Pearce's Traveller starship geomorphs
-(Eric B. Smith's PNG conversion). Give it a grid size or a silhouette; it
-fills the grid with whole geomorph tiles whose edges line up, then writes one
-deck-plan PNG.
+Wave function collapse over Robert Pearce's Traveller starship geomorphs (Eric B. Smith's PNG conversion). It fills a grid, or a silhouette you draw, with whole geomorph tiles whose walls, doors and hull line up, and draws the deck plan.
 
-```
-geomorph-wfc /path/to/unzipped/Geomorphs --size 7x4 --free --min-cells 8 \
-    --require Bridge --require Engineering --seed 21 -o ship.png
-```
+Live: https://gavmor.github.io/geomorph-wfc/
 
 ![example](docs/example.png)
 
-(`--size 7x4 --free --min-cells 8 --require Bridge --require Engineering --seed 21`; `--require` guarantees presence, not uniqueness: this one drew four bridge tiles.)
+## Layout
 
-## Tiles
+- `web/` (TypeScript, Vite, pnpm): the app. Solving runs in a Web Worker on [@quokkaquery/wfc](https://github.com/Nodlume/wfc) (MIT). The code here builds the adjacency from the exported sockets and adds the ship-specific constraints: hull silhouette, free mode, required tiles, connectivity, minimum size.
+- `pipeline/` (Python, build time): reads the tile PNGs, works out each tile's edge sockets, and exports `tileset.json` plus downscaled WebP images for the site. It also holds the first implementation, a standalone Python solver and CLI (`geomorph-wfc`), kept as a reference and for tests.
 
-Not bundled (CC BY-NC 4.0, ~45 MB). Download
-<https://ericbsmith.no-ip.org/zip/Geomorphs/Geomorphs.zip>, unzip it, and pass
-that directory. Only `50x50 Corner`, `100x50 Edge`, `100x100 Core`,
-`100x100 End` are read; overlays and anything without a door on some side
-(tokens, vehicles, hull add-ons) are skipped.
+## Build
+
+Tiles are not in this repo (CC BY-NC 4.0, about 45 MB). Download <https://ericbsmith.no-ip.org/zip/Geomorphs/Geomorphs.zip> and unzip it.
+
+```
+cd pipeline && uv venv && uv pip install -e '.[dev]'
+.venv/bin/python -m geomorph_wfc.export_site /path/to/Geomorphs ../web/public   # writes 12.6 MB of WebP
+cd ../web && pnpm install && pnpm dev          # or: pnpm build, pnpm test
+```
+
+`pnpm test` runs the solver against the exported tileset (skipped if `web/public/tileset.json` is missing). `GEOMORPH_TILES=/path/to/Geomorphs .venv/bin/python -m pytest` runs the Python tests, including one on the real tiles.
+
+Deploy: `pnpm build`, then publish `web/dist` to the `gh-pages` branch.
 
 ## How it works
 
-- **Cells**: 10x10 map squares (50 ft). Corners are 1x1, edges 2x1, cores and
-  ends 2x2. Each tile is cut into 1x1 *chunks*; sides between sibling chunks
-  carry a private id only the sibling accepts, so whole tiles are always placed.
-- **Sockets**: tiles carry no connection data, so each side is read off the
-  picture: the boundary is cut into quarter-square segments and each is `#`
-  (ink: wall/door frame), `.` (opaque non-ink: door opening) or `_`
-  (transparent). Facing sockets may differ by up to 3 segments (the two
-  halves of a door glyph are drawn about a segment apart).
-- **Hull**: a side that is >=90% `_` is open space. It may only face the map
-  edge or an empty cell, never another tile.
-- **Rotations** (and the mirrored tiles already in the set) are all offered.
-- **Solver** (`wfc.py`): lowest-entropy collapse, arc-consistency propagation,
-  decision stack with bounded backtracking, per-tile weights.
-- **Constraints**: `--shape file` (text silhouette, `#` = hull), `--free` (solver
-  picks the silhouette), `--require KEYWORD` (pre-places a tile whose name matches),
-  `--min-cells`. Results are rejected if doors/open floor don't link all tiles.
+- **Cells**: 10x10 map squares (50 ft). Corners are 1x1, edges 2x1, cores and ends 2x2. Each tile is cut into 1x1 chunks; sides between sibling chunks accept only that sibling, so whole tiles are always placed.
+- **Sockets**: tiles carry no connection data, so each side is read off the picture. The boundary is cut into quarter-square segments and each is `#` (ink: wall or door frame), `.` (opaque non-ink: door opening) or `_` (transparent). Facing sockets may differ by up to 3 segments, because the two halves of a door glyph are drawn about a segment apart.
+- **Hull**: a side that is at least 90% `_` is open space. It may only face the map edge or an empty cell, never another tile. The web solver gets this by solving on the grid plus a one-cell ring of empty space.
+- **Rotations**: all four, plus the mirrored tiles already in the set. Tokens, vehicles and hull add-ons (no door on any side) are skipped.
 
 ## Limits
 
-- Edge matching is pictorial. Wall/door/hull continuity is checked; room
-  semantics (a corridor continuing into a corridor) are not.
-- Some silhouettes have no solution with this tile set (e.g. a plain 6x3
-  rectangle). The solver reports that instead of looping.
-- Tile PNGs are re-read at render time; loading all sockets takes ~13 s.
+- Edge matching is pictorial: wall, door and hull continuity is checked, not whether a corridor continues into a corridor.
+- Some fixed silhouettes have no solution with this tile set (a plain 6x3 rectangle, for example). The solver reports that. "Let the solver choose the silhouette" avoids it.
+- "Must include" guarantees a keyword appears at least once, not exactly once.
+- Solving a 7x4 ship takes roughly 5 to 15 s in the browser. AC-4 propagation over about 5,700 chunk patterns is dense, because the common door socket is shared by a large share of tile sides.
+- Only the first-generation "Geomorphs" set is used. Starship Geomorphs 2.0 and Adventure Class are other zips on the same page.
+
+## Licence and attribution
+
+Code: MIT (`LICENSE`). Tile art: Starship Geomorphs v2.0 © 2020 Pearce Design Studio, LLC; conversion © 2020 Eric B. Smith; both CC BY-NC 4.0. The Traveller game in all forms is owned by Far Future Enterprises; the site is for personal, non-commercial use under their web-site and fanzine permission.
 
 ## Prior art
 
 - Gumin, [WaveFunctionCollapse](https://github.com/mxgmn/WaveFunctionCollapse) (2016).
-- Karth & Smith, *WaveFunctionCollapse: Content Generation via Constraint
-  Solving and Machine Learning*, IEEE ToG 2021 (WFC as constraint solving).
+- Karth & Smith, *WaveFunctionCollapse: Content Generation via Constraint Solving and Machine Learning*, IEEE ToG 2021.
 - Merrell, model synthesis (2007), the ancestor.
-- Bucklew, Caves of Qud ruins (GDC / Roguelike Celebration 2019): WFC as one pass
-  in a pipeline; WFC alone has no large-scale structure or connectivity.
-- "Blather, Rinse, Repeat" (2019): constraint propagation over dungeon tiles
-  explicitly inspired by 1E DMG geomorphs; found backtracking necessary and slow in Python.
+- Bucklew, Caves of Qud ruins (GDC / Roguelike Celebration 2019): WFC as one pass in a pipeline; WFC alone has no large-scale structure or connectivity.
+- "Blather, Rinse, Repeat" (2019): constraint propagation over dungeon tiles explicitly inspired by 1E DMG geomorphs.
 - Probst Minini & Assuncao, SBGames 2020: WFC combined with BSP/CA dungeons.
-- Eger et al. 2026, Growing Graph WFC for infinite dungeons.
-- For these Traveller geomorphs specifically: Geomorph Shipyard (Ivan Sanchez
-  Ortega, manual assembly plus a head/centre/tail/wings random roller) and the
-  Role Generator random starship tool. Neither uses a constraint solver. I did
-  not find a published WFC solver over Traveller geomorphs.
+- For these Traveller geomorphs: Geomorph Shipyard (Ivan Sanchez Ortega) assembles by hand with a head/centre/tail/wings random roller; the Role Generator ship tool is template-based. Neither uses a constraint solver. No published WFC solver over Traveller geomorphs was found.

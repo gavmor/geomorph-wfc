@@ -1,0 +1,73 @@
+"""Export the tileset for the web app.
+
+The browser does no image analysis. This writes
+
+  tileset.json   every chunk's socket ids and sibling links, plus which
+                 sockets may face which (all the adjacency the solver needs)
+  tiles/N.webp   one downscaled image per source PNG (the browser rotates it)
+
+    python -m geomorph_wfc.export_site <unzipped Geomorphs dir> <web public dir>
+"""
+
+from __future__ import annotations
+
+import argparse
+import json
+from pathlib import Path
+
+from PIL import Image
+
+from .sockets import MARGIN_PX, SQUARE_PX
+from .tileset import CELL_SQUARES, TileSet, load_tileset
+
+
+def tileset_to_json(ts: TileSet, root: Path, scale: int) -> tuple[dict, dict[str, int]]:
+    """JSON-ready dict for `ts`, and the {png path relative to root: image number} map."""
+    images: dict[str, int] = {}
+    tiles = []
+    for p in ts.pieces:
+        n = images.setdefault(str(p.path.relative_to(root)), len(images))
+        tiles.append({"name": p.name, "img": n, "rot": p.rot, "cw": p.cw, "ch": p.ch})
+    data = {
+        "cellPx": CELL_SQUARES * SQUARE_PX // scale,
+        "marginPx": MARGIN_PX // scale,
+        "tiles": tiles,
+        # chunk k: [tile index, column in tile, row in tile]; the last chunk is "empty"
+        "chunks": [[c.piece, c.i, c.j] for c in ts.chunks],
+        # chunk k, direction d (N E S W): socket id on that side, -1 where it borders a sibling chunk
+        "sockets": ts.ext_id.T.tolist(),
+        # chunk k, direction d: the sibling chunk that must sit there, or -1
+        "partner": ts.partner.T.tolist(),
+        # chunk k, direction d: can you walk through that side (door or open floor, or a sibling chunk)?
+        "open": [[int(s.startswith("@") or "." in s) for s in c.socks] for c in ts.chunks],
+        # socket id -> socket ids it may face across an edge
+        "match": [[int(t) for t in row.nonzero()[0]] for row in ts.match],
+        "weights": [float(w) for w in ts.weight],
+        "empty": ts.empty,
+    }
+    return data, images
+
+
+def main(argv: list[str] | None = None) -> int:
+    ap = argparse.ArgumentParser(description=__doc__)
+    ap.add_argument("tiles", type=Path)
+    ap.add_argument("public", type=Path)
+    ap.add_argument("--scale", type=int, default=4, help="image downscale divisor (60 px/square / scale)")
+    a = ap.parse_args(argv)
+
+    ts = load_tileset(a.tiles)
+    data, images = tileset_to_json(ts, a.tiles, a.scale)
+    out = a.public / "tiles"
+    out.mkdir(parents=True, exist_ok=True)
+    for file, n in images.items():
+        img = Image.open(a.tiles / file).convert("RGBA")
+        small = img.resize((img.width // a.scale, img.height // a.scale), Image.Resampling.LANCZOS)
+        small.save(out / f"{n}.webp", quality=85, alpha_quality=90, method=6)
+    (a.public / "tileset.json").write_text(json.dumps(data, separators=(",", ":")))
+    size = sum(p.stat().st_size for p in out.glob("*.webp"))
+    print(f"{len(ts.pieces)} orientations, {ts.n} chunks, {len(images)} images, {size / 1e6:.1f} MB of WebP")
+    return 0
+
+
+if __name__ == "__main__":
+    raise SystemExit(main())

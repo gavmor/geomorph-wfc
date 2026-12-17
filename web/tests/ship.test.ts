@@ -1,0 +1,76 @@
+import { existsSync, readFileSync } from "node:fs";
+import { describe, expect, it } from "vitest";
+import { generate, isConnected, parseShape } from "../src/ship";
+import { Tileset, type TilesetData } from "../src/tileset";
+
+const path = new URL("../public/tileset.json", import.meta.url);
+const present = existsSync(path);
+
+describe.skipIf(!present)("real geomorph tileset", () => {
+  const data: TilesetData = JSON.parse(readFileSync(path, "utf8"));
+  const ts = new Tileset(data);
+  const dx = [0, 1, 0, -1];
+  const dy = [-1, 0, 1, 0];
+
+  /** independent of the solver: every adjacent pair obeys the socket rules */
+  function expectConsistent(w: number, h: number, cells: Int32Array) {
+    for (let y = 0; y < h; y++) {
+      for (let x = 0; x < w; x++) {
+        const k = cells[y * w + x]!;
+        for (let d = 0; d < 4; d++) {
+          const nx = x + dx[d]!;
+          const ny = y + dy[d]!;
+          const s = data.sockets[k]![d]!;
+          if (nx < 0 || ny < 0 || nx >= w || ny >= h) {
+            // map edge: only hull or empty space may face outward; the match table says what hull may face
+            expect(s < 0 ? -1 : data.match[s]!.includes(data.sockets[data.empty]![0]!)).not.toBe(-1);
+            continue;
+          }
+          const n = cells[ny * w + nx]!;
+          const t = data.sockets[n]![(d + 2) % 4]!;
+          if (s < 0) expect(data.partner[k]![d]).toBe(n);
+          else {
+            expect(t).toBeGreaterThanOrEqual(0);
+            expect(data.match[s]).toContain(t);
+          }
+        }
+      }
+    }
+  }
+
+  it("fills a free silhouette with consistent, connected, whole tiles", () => {
+    const ship = generate(ts, { width: 7, height: 4, free: true, seed: 21, minCells: 8, attempts: 40 });
+    expect(ship).not.toBeNull();
+    expectConsistent(ship!.width, ship!.height, ship!.cells);
+    expect(isConnected(ts, ship!)).toBe(true);
+    // every placed tile's other chunks are where its footprint says
+    for (const p of ship!.placements) {
+      const t = data.tiles[p.tile]!;
+      for (let j = 0; j < t.ch; j++)
+        for (let i = 0; i < t.cw; i++) {
+          const [tile, ci, cj] = data.chunks[ship!.cells[(p.y + j) * ship!.width + p.x + i]!]!;
+          expect([tile, ci, cj]).toEqual([p.tile, i, j]);
+        }
+    }
+  });
+
+  it("honours --require", () => {
+    const ship = generate(ts, { width: 7, height: 4, free: true, seed: 21, minCells: 8, attempts: 40, require: ["Bridge", "Engineering"] });
+    expect(ship).not.toBeNull();
+    const names = ship!.placements.map((p) => data.tiles[p.tile]!.name);
+    expect(names.some((n) => n.includes("Bridge"))).toBe(true);
+    expect(names.some((n) => n.includes("Engineering"))).toBe(true);
+  });
+
+  it("is deterministic for a seed", () => {
+    const a = generate(ts, { width: 5, height: 3, free: true, seed: 5, minCells: 4, attempts: 40 });
+    const b = generate(ts, { width: 5, height: 3, free: true, seed: 5, minCells: 4, attempts: 40 });
+    expect(a).not.toBeNull();
+    expect(Array.from(a!.cells)).toEqual(Array.from(b!.cells));
+  });
+
+  it("reports an unfillable silhouette instead of looping", () => {
+    const { width, height, mask } = parseShape("######\n######\n######");
+    expect(generate(ts, { width, height, mask, seed: 1, attempts: 3 })).toBeNull();
+  });
+});

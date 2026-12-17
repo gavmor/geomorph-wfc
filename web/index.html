@@ -1,0 +1,62 @@
+<!doctype html>
+<html lang="en">
+  <head>
+    <meta charset="utf-8" />
+    <meta name="viewport" content="width=device-width, initial-scale=1" />
+    <title>Geomorph WFC: Traveller starship deck plans</title>
+    <link rel="stylesheet" href="/src/style.css" />
+  </head>
+  <body>
+    <header>
+      <h1>Geomorph WFC</h1>
+      <p>
+        Wave function collapse over Traveller starship geomorphs: it fills a grid with whole deck tiles whose
+        walls, doors and hull line up.
+      </p>
+    </header>
+
+    <form id="controls">
+      <label>Width <input id="width" type="number" min="1" max="12" value="7" /></label>
+      <label>Height <input id="height" type="number" min="1" max="8" value="4" /></label>
+      <label>Seed <input id="seed" type="number" value="21" /></label>
+      <label>Min cells <input id="minCells" type="number" min="0" value="8" /></label>
+      <label>Attempts <input id="attempts" type="number" min="1" max="200" value="20" /></label>
+      <label class="wide">Must include (comma-separated name keywords)
+        <input id="require" type="text" value="Bridge, Engineering" />
+      </label>
+      <label class="check"><input id="free" type="checkbox" checked /> Let the solver choose the silhouette</label>
+      <label class="wide"><span>Fixed silhouette (optional; one character per 50 ft cell, <code>.</code> = empty)</span>
+        <textarea id="shape" rows="4" placeholder=".####.&#10;######&#10;.####."></textarea>
+      </label>
+      <label class="check"><input id="debug" type="checkbox" /> Show cell grid</label>
+      <div class="buttons">
+        <button id="go" type="submit" disabled>Loading tiles…</button>
+        <button id="download" type="button" disabled>Download PNG</button>
+      </div>
+    </form>
+
+    <p id="status" role="status"></p>
+    <canvas id="ship"></canvas>
+    <ol id="parts"></ol>
+
+    <footer>
+      <p>
+        Source: <a href="https://github.com/gavmor/geomorph-wfc">gavmor/geomorph-wfc</a>. Solver:
+        <a href="https://github.com/Nodlume/wfc">@quokkaquery/wfc</a>.
+      </p>
+      <p>
+        Starship Geomorphs v2.0 © 2020 Pearce Design Studio, LLC; PNG conversion © 2020 Eric B. Smith
+        (<a href="https://ericbsmith.no-ip.org/geomorphs/">source</a>). Both licensed
+        <a href="https://creativecommons.org/licenses/by-nc/4.0/">CC BY-NC 4.0</a>; tile images here are downscaled
+        and for non-commercial use only.
+      </p>
+      <p>
+        The Traveller game in all forms is owned by Far Future Enterprises. Copyright 1977–2020 Far Future
+        Enterprises. Traveller is a registered trademark of Far Future Enterprises. Far Future permits web sites and
+        fanzines for this game, provided it contains this notice, that Far Future is notified, and subject to a
+        withdrawal of permission on a 90 days notice. This site is for personal, non-commercial use only.
+      </p>
+    </footer>
+    <script type="module" src="/src/main.ts"></script>
+  </body>
+</html>
