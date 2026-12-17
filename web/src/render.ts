@@ -17,34 +17,23 @@ export function loadImage(base: string, n: number): Promise<HTMLImageElement> {
   return p;
 }
 
-/** What can be drawn: a finished ship, or a solver frame with undecided cells. */
-export interface Board {
-  width: number;
-  height: number;
-  /** chunk index per cell; -1 = undecided */
-  cells: Int32Array;
-  /** options left per undecided cell, for shading */
-  remaining?: Uint16Array;
-}
-
 /**
  * Each image already includes its transparent margin, so a tile is pasted at its
  * origin cell and turned `rot` quarter turns counter-clockwise about the centre
- * of the rotated image. A decided cell draws its tile clipped to the cell plus
- * one margin (where neighbouring tiles' wall halves meet), so a half-solved board
- * shows exactly what the finished one will.
+ * of the rotated image. Each cell draws its tile clipped to the cell plus one
+ * margin (where neighbouring tiles' wall halves meet).
  */
-export async function drawBoard(
+export async function drawShip(
   canvas: HTMLCanvasElement,
   data: TilesetData,
-  board: Board,
+  ship: Pick<Ship, "width" | "height" | "cells">,
   base: string,
   debug = false,
 ): Promise<void> {
   const { cellPx: cell, marginPx: margin } = data;
-  const { width: w, height: h } = board;
+  const { width: w, height: h } = ship;
   const needed = new Set<number>();
-  for (const k of board.cells) if (k >= 0 && data.chunks[k]![0] >= 0) needed.add(data.tiles[data.chunks[k]![0]]!.img);
+  for (const k of ship.cells) if (data.chunks[k]![0] >= 0) needed.add(data.tiles[data.chunks[k]![0]]!.img);
   const loaded = new Map<number, HTMLImageElement>();
   await Promise.all([...needed].map(async (n) => loaded.set(n, await loadImage(base, n))));
 
@@ -56,27 +45,9 @@ export async function drawBoard(
   ctx.fillStyle = "#fff";
   ctx.fillRect(0, 0, canvas.width, canvas.height);
 
-  const total = data.chunks.length;
-  ctx.font = `${Math.round(cell / 6)}px system-ui, sans-serif`;
-  ctx.textAlign = "center";
-  ctx.textBaseline = "middle";
   for (let y = 0; y < h; y++) {
     for (let x = 0; x < w; x++) {
-      if (board.cells[y * w + x]! >= 0 || !board.remaining) continue;
-      const left = board.remaining[y * w + x]!;
-      const certainty = 1 - Math.log(Math.max(left, 1)) / Math.log(total);
-      ctx.fillStyle = `rgba(70,120,220,${0.06 + 0.4 * certainty})`;
-      ctx.fillRect(margin + x * cell, margin + y * cell, cell, cell);
-      ctx.fillStyle = "rgba(0,0,0,.55)";
-      ctx.fillText(String(left), margin + x * cell + cell / 2, margin + y * cell + cell / 2);
-    }
-  }
-
-  for (let y = 0; y < h; y++) {
-    for (let x = 0; x < w; x++) {
-      const k = board.cells[y * w + x]!;
-      if (k < 0) continue;
-      const [tileIndex, ci, cj] = data.chunks[k]!;
+      const [tileIndex, ci, cj] = data.chunks[ship.cells[y * w + x]!]!;
       if (tileIndex < 0) continue;
       const t = data.tiles[tileIndex]!;
       const img = loaded.get(t.img)!;
@@ -100,9 +71,6 @@ export async function drawBoard(
     for (let x = 0; x <= w; x++) line(ctx, margin + x * cell, margin, margin + x * cell, margin + h * cell);
   }
 }
-
-export const drawShip = (canvas: HTMLCanvasElement, data: TilesetData, ship: Ship, base: string, debug = false) =>
-  drawBoard(canvas, data, ship, base, debug);
 
 function line(ctx: CanvasRenderingContext2D, x0: number, y0: number, x1: number, y1: number): void {
   ctx.beginPath();

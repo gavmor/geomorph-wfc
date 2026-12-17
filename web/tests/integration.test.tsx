@@ -1,33 +1,21 @@
 // @vitest-environment jsdom
-import { render, fireEvent, waitFor } from '@testing-library/preact';
-import { afterEach, expect, it, vi } from 'vitest';
+import { render, fireEvent, waitFor, cleanup } from '@testing-library/preact';
+import { afterEach, beforeEach, expect, it, vi } from 'vitest';
 import { App } from '../src/App';
+import { drawShip } from '../src/render';
+import { solveShip } from '../src/solver';
 
-const draw = vi.hoisted(() => ({ board: vi.fn(async () => {}), ship: vi.fn(async () => {}) }));
-vi.mock('../src/render', () => ({ drawBoard: draw.board, drawShip: draw.ship }));
-afterEach(() => vi.restoreAllMocks());
+vi.mock('../src/render', () => ({ drawShip: vi.fn(async () => {}) }));
+beforeEach(() => { vi.mocked(solveShip).mockReset(); vi.mocked(drawShip).mockReset().mockResolvedValue(); });
+afterEach(() => { cleanup(); vi.restoreAllMocks(); });
 
-it('edits settings, forwards frames, stops, reloads and downloads a result', async () => {
-  const workers: FakeWorker[] = [];
-  class FakeWorker {
-    messages: any[] = []; terminated = false; onmessage!: (event: {data: any}) => void;
-    constructor() { this.messages = []; workers.push(this); }
-    postMessage(message: any) {
-      this.messages.push(message);
-      if (message.load) queueMicrotask(() => this.onmessage({ data: { kind: 'ready', id: 0 } }));
-    }
-    terminate() { this.terminated = true; }
-    emit(data: any) { this.onmessage({ data }); }
-  }
-  vi.stubGlobal('Worker', FakeWorker);
-  vi.stubGlobal('matchMedia', () => ({ matches: true, addEventListener() {}, removeEventListener() {}, addListener() {}, removeListener() {} }));
+it('edits settings, sends them to the solver, and downloads the result', async () => {
+  vi.mocked(solveShip).mockResolvedValue({ width: 1, height: 1, cells: Int32Array.of(0), placements: [{ x: 0, y: 0, tile: 0 }] });
   const { container, getByText, getByLabelText, findByText } = render(<App />);
   const el = (selector: string) => container.querySelector<HTMLElement>(selector)!;
   await findByText('Generate');
-  expect((el('#live') as HTMLInputElement).checked).toBe(false);
   expect(el('#width').getAttribute('aria-describedby')).toBe('width-description');
-  fireEvent.click(container.querySelector('#display-settings > summary')!);
-  fireEvent.click(el('#live'));
+  expect(container.querySelector('#live')).toBeNull();
   fireEvent.click(container.querySelector('#feature-settings > summary')!);
   fireEvent.click(el('.mantine-MultiSelect-inputField'));
   await waitFor(() => expect(el('.mantine-MultiSelect-inputField').getAttribute('aria-expanded')).toBe('true'));
@@ -47,25 +35,16 @@ it('edits settings, forwards frames, stops, reloads and downloads a result', asy
   fireEvent.click(getByText('Clear'));
   fireEvent.click(getByText('Generate'));
   expect(el('#error').textContent).toMatch(/outline is empty/i);
+  expect(solveShip).not.toHaveBeenCalled();
   fireEvent.click(getByText('All cells'));
   fireEvent.click(getByText('Generate'));
-  const request = workers[0]!.messages.at(-1);
-  expect(request.options.seed).toBe(123);
-  expect(request.options.mask).toHaveLength(32);
-  expect(request.options.require.map((r: {label: string}) => r.label)).toContain('Medical bay');
-  expect(request.live).toBe(true);
-  workers[0]!.emit({ id: request.id, kind: 'frame', frame: { cells: [0], attempt: 0, step: 1 } });
-  await waitFor(() => expect(draw.board).toHaveBeenCalled());
-  fireEvent.click(getByText('Stop'));
-  await waitFor(() => expect(workers[0]!.terminated).toBe(true));
-  await waitFor(() => expect((el('#go') as HTMLButtonElement).disabled).toBe(false));
-  expect(el('#status').textContent).toBe('Stopped.');
-  fireEvent.click(getByText('Generate'));
-  const second = workers[1]!.messages.at(-1);
-  workers[1]!.emit({ id: second.id, kind: 'done', ms: 500, ship: {
-    width: 1, height: 1, attempt: 0, backtracks: 0,
-    placements: [{ x: 0, y: 0, tile: 0 }],
-  } });
+  await waitFor(() => expect(solveShip).toHaveBeenCalledTimes(1));
+  const [facts, , options] = vi.mocked(solveShip).mock.calls[0]!;
+  expect(facts).toBe('tile facts');
+  expect(options.seed).toBe(123);
+  expect(options.mask).toHaveLength(32);
+  expect(options.free).toBe(false);
+  expect(options.require!.map((r) => (typeof r === 'string' ? r : r.label))).toContain('Medical bay');
   await waitFor(() => expect(el('#parts').textContent).toContain('Bridge'));
   expect(el('#ship').getAttribute('aria-label')).toMatch(/1 decks/);
   expect((el('#download') as HTMLButtonElement).disabled).toBe(false);

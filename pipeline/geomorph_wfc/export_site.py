@@ -3,7 +3,8 @@
 The browser does no image analysis. This writes
 
   tileset.json   every chunk's socket ids and sibling links, plus which
-                 sockets may face which (all the adjacency the solver needs)
+                 sockets may face which (for rendering and the test oracle)
+  tileset.lp     whole-tile facts for the Clingo rules in web/src/ship.lp
   tiles/N.webp   one downscaled image per source PNG (the browser rotates it)
 
     python -m geomorph_wfc.export_site <unzipped Geomorphs dir> <web public dir>
@@ -17,6 +18,7 @@ from pathlib import Path
 
 from PIL import Image
 
+from .lp import tileset_to_lp
 from .sockets import MARGIN_PX, SQUARE_PX
 from .tileset import CELL_SQUARES, TileSet, load_tileset
 
@@ -41,7 +43,7 @@ def tileset_to_json(ts: TileSet, root: Path, scale: int) -> tuple[dict, dict[str
         # chunk k: bitmask N=1 E=2 S=4 W=8 of sides an engine exhaust fires through
         "ports": [int(c.ports) for c in ts.chunks],
         # chunk k, direction d: can you walk through that side (door or open floor, or a sibling chunk)?
-        "open": [[int(not (c.ports >> d & 1) and (s.startswith("@") or "." in s)) for d, s in enumerate(c.socks)] for c in ts.chunks],
+        "open": [[int(c.is_open(d)) for d in range(4)] for c in ts.chunks],
         # socket id -> socket ids it may face across an edge
         "match": [[int(t) for t in row.nonzero()[0]] for row in ts.match],
         "weights": [float(w) for w in ts.weight],
@@ -66,6 +68,7 @@ def main(argv: list[str] | None = None) -> int:
         small = img.resize((img.width // a.scale, img.height // a.scale), Image.Resampling.LANCZOS)
         small.save(out / f"{n}.webp", quality=85, alpha_quality=90, method=6)
     (a.public / "tileset.json").write_text(json.dumps(data, separators=(",", ":")))
+    (a.public / "tileset.lp").write_text(tileset_to_lp(ts))
     size = sum(p.stat().st_size for p in out.glob("*.webp"))
     print(f"{len(ts.pieces)} orientations, {ts.n} chunks, {len(images)} images, {size / 1e6:.1f} MB of WebP")
     return 0

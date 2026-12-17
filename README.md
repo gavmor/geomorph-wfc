@@ -1,6 +1,6 @@
 # geomorph-wfc
 
-Wave function collapse over Robert Pearce's Traveller starship geomorphs (Eric B. Smith's PNG conversion). It fills a grid, or a silhouette you draw, with whole geomorph tiles whose walls, doors and hull line up, and draws the deck plan.
+Starship deck plans from Robert Pearce's Traveller geomorphs (Eric B. Smith's PNG conversion). It fills a grid, or a silhouette you draw, with whole geomorph tiles whose walls, doors and hull line up, and draws the deck plan. The tiles are placed by an answer-set-programming solver ([Clingo](https://potassco.org/clingo/), running in the browser as WebAssembly). It started as wave function collapse; the name stuck.
 
 Live: https://www.gavmor.com/geomorph-wfc/
 
@@ -8,8 +8,8 @@ Live: https://www.gavmor.com/geomorph-wfc/
 
 ## Layout
 
-- `web/` (Preact, Mantine, Vite, pnpm): the app. Solving runs in a Web Worker on [@quokkaquery/wfc](https://github.com/Nodlume/wfc) (MIT). The code here builds the adjacency from the exported sockets and adds the ship-specific constraints: hull silhouette, free mode, required tiles, connectivity, minimum size.
-- `pipeline/` (Python, build time): reads the tile PNGs, derives edge sockets and tile metadata, and exports `tileset.json` plus downscaled WebP images for the site. It contains no solver; all solving and rules live in the TypeScript app.
+- `web/` (Preact, Mantine, Vite, pnpm): the app. [`src/ship.lp`](web/src/ship.lp) is the whole ship specification as Clingo rules: non-overlap, hull silhouette, wall and door matching, acoustic zoning, engine exhaust clearance, required decks, and connectivity. `src/solver.ts` runs it with [clingo-wasm](https://github.com/domoritz/clingo-wasm), which starts its own Web Worker, so the page stays responsive and Stop ends the solve. `src/ship.ts` builds the per-request facts (grid, hull cells, required sets) and turns the model back into a ship.
+- `pipeline/` (Python, build time): reads the tile PNGs, derives edge sockets and tile metadata, and exports `tileset.json` (for drawing and the test oracle), `tileset.lp` (whole-tile facts for `ship.lp`) and downscaled WebP images. It contains no solver and no rules.
 
 ## Build
 
@@ -21,15 +21,15 @@ cd pipeline && uv venv && uv pip install -e '.[dev]'
 cd ../web && pnpm install && pnpm dev          # or: pnpm build, pnpm test
 ```
 
-`pnpm test` runs the solver against the exported tileset (skipped if `web/public/tileset.json` is missing). `.venv/bin/python -m pytest` runs the Python extraction and export tests.
+`pnpm test` runs the real Clingo rules over the exported tileset and checks every ship with `tests/oracle.ts`, which shares no code with the rules: socket adjacency, zoning, engine ports, connectivity, exhaust clearance, whole tiles, hull mask and required decks (skipped if `web/public/tileset.*` is missing). `.venv/bin/python -m pytest` runs the Python extraction and export tests.
 
 Deploy: pushing to `main` runs `.github/workflows/deploy.yml`, which downloads the tiles, exports them, runs the tests, builds `web/dist` and deploys it to GitHub Pages. A manual run is available from the Actions tab.
 
 ## How it works
 
-- **Cells**: 10x10 map squares (50 ft). Corners are 1x1, edges 2x1, cores and ends 2x2. Each tile is cut into 1x1 chunks; sides between sibling chunks accept only that sibling, so whole tiles are always placed.
+- **Cells**: 10x10 map squares (50 ft). Corners are 1x1, edges 2x1, cores and ends 2x2. The solver places whole tiles: one choice per tile orientation and grid position. `tileset.json` also cuts each tile into 1x1 chunks, which is how ships are drawn and checked.
 - **Sockets**: tiles carry no connection data, so each side is read off the picture. The boundary is cut into quarter-square segments and each is `#` (ink: wall or door frame), `.` (opaque non-ink: door opening) or `_` (transparent). Facing sockets may differ by up to 3 segments, because the two halves of a door glyph are drawn about a segment apart.
-- **Hull**: a side that is at least 90% `_` is open space. It may only face the map edge or an empty cell, never another tile. The web solver gets this by solving on the grid plus a one-cell ring of empty space.
+- **Hull**: a side that is at least 90% `_` is open space. It may only face the map edge or an empty cell, never another tile. The rules treat every unoccupied cell, and a one-cell ring around the grid, as empty space.
 - **Engines**: the four tiles with manoeuvre drives (361, 584, 713, 716) carry exhaust-port sides in the catalogue data. A port may only face empty space, never another tile, and its firing line must stay clear all the way out of the grid, so engines cannot fire into the hull or at one another across a gap.
 - **Acoustic zoning**: each tile carries loud / utility / personnel bits from its primary room title (parenthetical secondary features ignored; `Multipurpose` stays untagged). Loud machinery, weapons and hangars may not share an edge with personnel, medical, command or living spaces; utility tiles (cargo, fuel, airlocks, cores, circulation) can sit between them as buffers. This follows the architectural programming ideas of acoustic zoning and negative adjacency: group noise sources, keep them apart from noise-sensitive rooms, and put service/storage/circulation between them when separation is needed.
 - **Rotations**: all four, plus the mirrored tiles already in the set. Tokens, vehicles and hull add-ons (no door on any side) are skipped.
@@ -37,9 +37,10 @@ Deploy: pushing to `main` runs `.github/workflows/deploy.yml`, which downloads t
 ## Limits
 
 - Edge matching is pictorial: wall, door and hull continuity is checked, not whether a corridor continues into a corridor.
-- Some fixed silhouettes have no solution with this tile set (a plain 6x3 rectangle, for example). The solver reports that. "Let the solver choose the silhouette" avoids it.
-- "Must include" guarantees a keyword appears at least once, not exactly once.
-- Solving a 7x4 ship takes roughly 5 to 15 s in the browser. AC-4 propagation over about 5,700 chunk patterns is dense, because the common door socket is shared by a large share of tile sides.
+- Some fixed silhouettes have no solution with this tile set (a plain 6x3 rectangle, for example). The solver proves that in a couple of seconds and reports it. "Let the solver choose the silhouette" avoids it.
+- "Must include" guarantees a keyword appears at least once, not exactly once. Matching is against the whole deck name, parenthesised features included.
+- Solving takes about 3 s for 7x4 and about 8 s for 10x6 up to 12x8 in a browser (single-threaded WebAssembly; most of it is grounding the rules). Memory plateaus at roughly 400 MB for the solver worker on large grids, which may be tight on phones.
+- Tile frequency is uniform: every deck orientation is equally likely, so rare decks show up more often than a weighted generator would show them.
 - Only the first-generation "Geomorphs" set is used. Starship Geomorphs 2.0 and Adventure Class are other zips on the same page.
 
 ## Licence and attribution
@@ -49,7 +50,7 @@ Code: MIT (`LICENSE`). Tile art: Starship Geomorphs v2.0 © 2020 Pearce Design S
 ## Prior art
 
 - Gumin, [WaveFunctionCollapse](https://github.com/mxgmn/WaveFunctionCollapse) (2016).
-- Karth & Smith, *WaveFunctionCollapse: Content Generation via Constraint Solving and Machine Learning*, IEEE ToG 2021.
+- Smith & Mateas (and later Karth & Smith), answer set programming for procedural content generation, which this project's solver follows; Karth & Smith, *WaveFunctionCollapse: Content Generation via Constraint Solving and Machine Learning*, IEEE ToG 2021, frame WFC itself as constraint solving.
 - Merrell, model synthesis (2007), the ancestor.
 - Bucklew, Caves of Qud ruins (GDC / Roguelike Celebration 2019): WFC as one pass in a pipeline; WFC alone has no large-scale structure or connectivity.
 - "Blather, Rinse, Repeat" (2019): constraint propagation over dungeon tiles explicitly inspired by 1E DMG geomorphs.

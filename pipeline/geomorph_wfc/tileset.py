@@ -53,6 +53,10 @@ class Chunk:
     socks: tuple[str, str, str, str]  # N E S W; "@..." = internal id
     ports: int = 0  # bitmask N=1 E=2 S=4 W=8: sides an engine exhaust fires through
 
+    def is_open(self, d: int) -> bool:
+        """Can you walk through side d (door, open floor, or a sibling chunk)? Engine ports are never open."""
+        return not (self.ports >> d & 1) and (self.socks[d].startswith("@") or "." in self.socks[d])
+
 
 class TileSet:
     def __init__(self, pieces: list[Piece], chunks: list[Chunk]):

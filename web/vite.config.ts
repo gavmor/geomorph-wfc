@@ -13,4 +13,7 @@ export default defineConfig({
     { find: /^react\/jsx-runtime$/, replacement: "preact/jsx-runtime" },
   ] },
   test: { setupFiles: ["./tests/setup.js"], testTimeout: 300_000, server: { deps: { inline: ["@mantine/core", "@mantine/hooks", "@floating-ui/react", "@floating-ui/react-dom"] } } },
+  // clingo-wasm starts its own module worker and loads its .wasm relative to itself; keep Vite from pre-bundling that away.
+  optimizeDeps: { exclude: ["clingo-wasm"] },
+  worker: { format: "es" },
 });

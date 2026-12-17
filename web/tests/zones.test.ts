@@ -1,12 +1,13 @@
 import { existsSync, readFileSync } from "node:fs";
 import { describe, expect, it } from "vitest";
-import { Tileset, ZONE_LOUD, ZONE_PERSONNEL, ZONE_UTILITY, type TilesetData } from "../src/tileset";
+import { ZONE_LOUD, ZONE_PERSONNEL, ZONE_UTILITY, type TilesetData } from "../src/tileset";
+import { buildAdjacency } from "./oracle";
 
 const path = new URL("../public/tileset.json", import.meta.url);
 
 describe.skipIf(!existsSync(path))("acoustic zoning", () => {
   const data: TilesetData = JSON.parse(readFileSync(path, "utf8"));
-  const ts = new Tileset(data);
+  const adjacency = buildAdjacency(data);
   const zones = new Int8Array(data.chunks.length);
   data.chunks.forEach(([tile], k) => (zones[k] = tile >= 0 ? data.tiles[tile]!.zone ?? 0 : 0));
   const zoneOf = (name: string) => {
@@ -34,7 +35,7 @@ describe.skipIf(!existsSync(path))("acoustic zoning", () => {
       for (let d = 0; d < 4; d++) {
         if (data.sockets[k]![d]! < 0) continue;
         const za = zones[k]!;
-        const bad = ts.adjacency.allowed(d, k).some((m) => {
+        const bad = adjacency.allowed(d, k).some((m) => {
           const zb = zones[m]!;
           return (
             data.chunks[m]![0] >= 0 &&
