@@ -1,0 +1,2 @@
+patchedDependencies:
+  '@mantine/core@8.3.18': patches/@mantine__core@8.3.18.patch

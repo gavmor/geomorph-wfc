@@ -8,7 +8,7 @@ Live: https://gavmor.github.io/geomorph-wfc/
 
 ## Layout
 
-- `web/` (TypeScript, Vite, pnpm): the app. Solving runs in a Web Worker on [@quokkaquery/wfc](https://github.com/Nodlume/wfc) (MIT). The code here builds the adjacency from the exported sockets and adds the ship-specific constraints: hull silhouette, free mode, required tiles, connectivity, minimum size.
+- `web/` (Preact, Mantine, Vite, pnpm): the app. Solving runs in a Web Worker on [@quokkaquery/wfc](https://github.com/Nodlume/wfc) (MIT). The code here builds the adjacency from the exported sockets and adds the ship-specific constraints: hull silhouette, free mode, required tiles, connectivity, minimum size.
 - `pipeline/` (Python, build time): reads the tile PNGs, works out each tile's edge sockets, and exports `tileset.json` plus downscaled WebP images for the site. It also holds the first implementation, a standalone Python solver and CLI (`geomorph-wfc`), kept as a reference and for tests.
 
 ## Build
