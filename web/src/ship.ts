@@ -1,6 +1,8 @@
 import { Wfc, grid2d, type WfcStatus } from "@quokkaquery/wfc";
 import type { Tileset } from "./tileset";
 
+export type Requirement = string | { label: string; terms: string[] };
+
 export interface ShipOptions {
   width: number;
   height: number;
@@ -9,14 +11,32 @@ export interface ShipOptions {
   /** let the solver leave cells empty (it picks the silhouette) */
   free?: boolean;
   seed: number;
-  /** tile-name keywords of which at least one tile each must appear */
-  require?: string[];
+  /** tiles that must appear: a name keyword, or a labelled set of alternative keywords */
+  require?: Requirement[];
   minCells?: number;
   attempts?: number;
   backtrackDepth?: number;
   emptyWeight?: number;
   /** called before each attempt (0-based) */
   onAttempt?: (attempt: number) => void;
+  /** called as the solver works: after every observation, and once more with a `note` when an attempt is rejected */
+  onFrame?: (frame: Frame) => void;
+}
+
+/** A snapshot of the board for live display. */
+export interface Frame {
+  attempt: number;
+  step: number;
+  width: number;
+  height: number;
+  /** chunk index per cell, or -1 while the cell is still undecided */
+  cells: Int32Array;
+  /** how many chunks each cell could still be */
+  remaining: Uint16Array;
+  /** why this attempt ended, on its last frame */
+  note?: string;
+  /** what the solver is doing between observations */
+  phase?: string;
 }
 
 export interface Placement {
@@ -65,20 +85,40 @@ export function generate(ts: Tileset, opts: ShipOptions): Ship | null {
     }
     const applyBase = () => {
       wfc.clearConstraints().reset(opts.seed + attempt);
-      for (const [cell, pattern] of base) wfc.set(cell, pattern);
+      for (const [cell, pattern] of base) {
+        wfc.set(cell, pattern);
+        frame(undefined, "applying hull and silhouette");
+      }
       if (!opts.free) {
         for (let y = 0; y < h; y++)
           for (let x = 0; x < w; x++) if (!opts.mask || opts.mask[y * w + x]) wfc.ban(ringIndex(x, y), empty);
       }
     };
+    const frame = (note?: string, phase?: string) => {
+      if (!opts.onFrame) return;
+      const cells = new Int32Array(w * h).fill(-1);
+      const remaining = new Uint16Array(w * h);
+      for (let y = 0; y < h; y++) {
+        for (let x = 0; x < w; x++) {
+          const p = wfc.possibilities(ringIndex(x, y));
+          remaining[y * w + x] = p.length;
+          if (p.length === 1) cells[y * w + x] = p[0]!;
+        }
+      }
+      opts.onFrame({ attempt, step: wfc.steps, width: w, height: h, cells, remaining, note, phase });
+    };
     applyBase();
-    if (wfc.status === "contradiction") return null; // this silhouette cannot be filled by any attempt
+    if (wfc.status === "contradiction") {
+      frame("this silhouette cannot be filled with these tiles");
+      return null; // no attempt can do better
+    }
 
     const banned: [number, number][] = [];
     const rng = mulberry(opts.seed + attempt * 7919);
     let placed = true;
     for (const kw of opts.require ?? []) {
-      const wanted = ts.matching(kw);
+      const label = typeof kw === "string" ? kw : kw.label;
+      const wanted = ts.matching(typeof kw === "string" ? kw : kw.terms);
       const cells = shuffled(openCells(w, h, opts.mask), rng);
       let ok = false;
       for (const [x, y] of cells) {
@@ -89,6 +129,7 @@ export function generate(ts: Tileset, opts: ShipOptions): Ship | null {
         if ((wfc.status as WfcStatus) !== "contradiction") {
           banned.push(...drop.map((p): [number, number] => [cell, p]));
           ok = true;
+          frame(undefined, `placing required: ${label}`);
           break;
         }
         applyBase();
@@ -99,17 +140,33 @@ export function generate(ts: Tileset, opts: ShipOptions): Ship | null {
         break;
       }
     }
-    if (!placed) continue;
+    if (!placed) {
+      frame("could not place every required tile");
+      continue;
+    }
 
-    wfc.run({ retries: 0 });
-    if ((wfc.status as WfcStatus) !== "done") continue;
+    while ((wfc.status as WfcStatus) !== "done" && (wfc.status as WfcStatus) !== "contradiction") {
+      wfc.step();
+      frame();
+    }
+    if ((wfc.status as WfcStatus) !== "done") {
+      frame("contradiction: backtracking exhausted");
+      continue;
+    }
     const result = wfc.result();
     const cells = new Int32Array(w * h);
     for (let y = 0; y < h; y++) for (let x = 0; x < w; x++) cells[y * w + x] = result[ringIndex(x, y)]!;
 
     const ship = describe(ts, w, h, cells, attempt, wfc.backtracks);
-    if (cells.reduce((n, k) => n + (k === empty ? 0 : 1), 0) < (opts.minCells ?? 0)) continue;
-    if (!isConnected(ts, ship)) continue;
+    if (cells.reduce((n, k) => n + (k === empty ? 0 : 1), 0) < (opts.minCells ?? 0)) {
+      frame("rejected: too few cells");
+      continue;
+    }
+    if (!isConnected(ts, ship)) {
+      frame("rejected: doors do not connect every tile");
+      continue;
+    }
+    frame("accepted");
     return ship;
   }
   return null;

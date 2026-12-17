@@ -1,4 +1,5 @@
 import type { Adjacency } from "@quokkaquery/wfc";
+import { matches } from "./facilities";
 
 /** What `pipeline/geomorph_wfc/export_site.py` writes to tileset.json. */
 export interface TilesetData {
@@ -79,12 +80,11 @@ export class Tileset {
     return this.data.chunks.length;
   }
 
-  /** Chunks belonging to a tile whose name contains `keyword` (case-insensitive). */
-  matching(keyword: string): Set<number> {
-    const kw = keyword.toLowerCase();
+  /** Chunks belonging to a tile whose name contains any of `terms` (case-insensitive). */
+  matching(terms: string | string[]): Set<number> {
     const out = new Set<number>();
     this.data.chunks.forEach(([tile], k) => {
-      if (tile >= 0 && this.data.tiles[tile]!.name.toLowerCase().includes(kw)) out.add(k);
+      if (tile >= 0 && matches(this.data.tiles[tile]!.name, [terms].flat().map((t) => t.toLowerCase()))) out.add(k);
     });
     return out;
   }

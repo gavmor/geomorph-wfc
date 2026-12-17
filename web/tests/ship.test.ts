@@ -1,6 +1,6 @@
 import { existsSync, readFileSync } from "node:fs";
 import { describe, expect, it } from "vitest";
-import { generate, isConnected, parseShape } from "../src/ship";
+import { generate, isConnected, parseShape, type Frame } from "../src/ship";
 import { Tileset, type TilesetData } from "../src/tileset";
 
 const path = new URL("../public/tileset.json", import.meta.url);
@@ -60,6 +60,29 @@ describe.skipIf(!present)("real geomorph tileset", () => {
     const names = ship!.placements.map((p) => data.tiles[p.tile]!.name);
     expect(names.some((n) => n.includes("Bridge"))).toBe(true);
     expect(names.some((n) => n.includes("Engineering"))).toBe(true);
+  });
+
+  it("streams frames, ending each attempt with a reason", () => {
+    const frames: Frame[] = [];
+    const ship = generate(ts, {
+      width: 5, height: 3, free: true, seed: 5, minCells: 4, attempts: 40,
+      onFrame: (f) => frames.push(f),
+    });
+    expect(ship).not.toBeNull();
+    expect(frames.length).toBeGreaterThan(5);
+    const last = frames[frames.length - 1]!;
+    expect(last.note).toBe("accepted");
+    expect(Array.from(last.cells)).toEqual(Array.from(ship!.cells));
+    // undecided cells only ever lose options within an attempt
+    for (let i = 1; i < frames.length; i++) {
+      const a = frames[i - 1]!;
+      const b = frames[i]!;
+      if (a.attempt !== b.attempt || a.note) continue;
+      for (let c = 0; c < a.remaining.length; c++) expect(b.remaining[c]!).toBeLessThanOrEqual(a.remaining[c]!);
+    }
+    // every attempt but the accepted one ends with a rejection reason
+    const ended = frames.filter((f) => f.note);
+    expect(ended.length).toBe(ship!.attempt + 1);
   });
 
   it("is deterministic for a seed", () => {
