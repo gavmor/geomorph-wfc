@@ -18,6 +18,11 @@ const parts = $("parts");
 const result = $("result");
 const fieldsets = Array.from(form.querySelectorAll("fieldset"));
 
+// A collapsed disclosure must not prevent native validation from focusing a field.
+form.addEventListener("invalid", () => {
+  $<HTMLDetailsElement>("settings-options").open = true;
+}, true);
+
 const reduceMotion = matchMedia("(prefers-reduced-motion: reduce)").matches;
 
 let data: TilesetData;

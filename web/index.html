@@ -17,7 +17,12 @@
     </header>
 
     <main>
-      <form id="controls" aria-describedby="intro">
+      <form id="controls" aria-labelledby="settings-heading" aria-describedby="intro">
+        <h2 id="settings-heading">Settings</h2>
+        <p class="settings-description">Configure the deck plan, then generate it.</p>
+        <details id="settings-options" open>
+          <summary>Deck plan options</summary>
+        <div class="settings-groups">
         <fieldset>
           <legend>Size</legend>
           <div class="row">
@@ -97,6 +102,8 @@
           </div>
         </fieldset>
 
+        </div>
+        </details>
         <div class="buttons">
           <button id="go" type="submit" disabled>Loading tiles…</button>
           <button id="stop" type="button" hidden>Stop</button>
