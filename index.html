@@ -3,42 +3,120 @@
   <head>
     <meta charset="utf-8" />
     <meta name="viewport" content="width=device-width, initial-scale=1" />
+    <meta name="description" content="Generate Traveller starship deck plans by wave function collapse over Robert Pearce's geomorphs." />
     <title>Geomorph WFC: Traveller starship deck plans</title>
-    <script type="module" crossorigin src="./assets/index-D4_URXp-.js"></script>
-    <link rel="stylesheet" crossorigin href="./assets/index-BLLE7crW.css">
+    <script type="module" crossorigin src="./assets/index-CnXV6cEu.js"></script>
+    <link rel="stylesheet" crossorigin href="./assets/index-BSQJmCSY.css">
   </head>
   <body>
     <header>
       <h1>Geomorph WFC</h1>
-      <p>
-        Wave function collapse over Traveller starship geomorphs: it fills a grid with whole deck tiles whose
-        walls, doors and hull line up.
+      <p id="intro">
+        Builds a Traveller starship deck plan from Robert Pearce's geomorph tiles. A solver places whole tiles so that
+        walls, doors and the hull line up, and tells you each step as it goes.
       </p>
     </header>
 
-    <form id="controls">
-      <label>Width <input id="width" type="number" min="1" max="12" value="7" /></label>
-      <label>Height <input id="height" type="number" min="1" max="8" value="4" /></label>
-      <label>Seed <input id="seed" type="number" value="21" /></label>
-      <label>Min cells <input id="minCells" type="number" min="0" value="8" /></label>
-      <label>Attempts <input id="attempts" type="number" min="1" max="200" value="20" /></label>
-      <label class="wide">Must include (comma-separated name keywords)
-        <input id="require" type="text" value="Bridge, Engineering" />
-      </label>
-      <label class="check"><input id="free" type="checkbox" checked /> Let the solver choose the silhouette</label>
-      <label class="wide"><span>Fixed silhouette (optional; one character per 50 ft cell, <code>.</code> = empty)</span>
-        <textarea id="shape" rows="4" placeholder=".####.&#10;######&#10;.####."></textarea>
-      </label>
-      <label class="check"><input id="debug" type="checkbox" /> Show cell grid</label>
-      <div class="buttons">
-        <button id="go" type="submit" disabled>Loading tiles…</button>
-        <button id="download" type="button" disabled>Download PNG</button>
-      </div>
-    </form>
+    <main>
+      <form id="controls" aria-describedby="intro">
+        <fieldset>
+          <legend>Size</legend>
+          <div class="row">
+            <span class="pair">
+              <label for="width">Width <span class="unit">(cells)</span></label>
+              <input id="width" type="number" inputmode="numeric" min="1" max="12" value="7" required aria-describedby="size-hint" />
+            </span>
+            <span class="pair">
+              <label for="height">Height <span class="unit">(cells)</span></label>
+              <input id="height" type="number" inputmode="numeric" min="1" max="8" value="4" required aria-describedby="size-hint" />
+            </span>
+          </div>
+          <p id="size-hint" class="hint">Each cell is 50 ft square, so 7 × 4 is a ship up to 350 ft long. Larger grids take longer.</p>
+        </fieldset>
 
-    <p id="status" role="status"></p>
-    <canvas id="ship"></canvas>
-    <ol id="parts"></ol>
+        <fieldset>
+          <legend>Hull shape</legend>
+          <div class="choices">
+            <label><input type="radio" name="hull" value="auto" checked aria-describedby="hull-auto-hint" /> Let the solver choose</label>
+            <p id="hull-auto-hint" class="hint">Recommended. It shapes the hull itself, using at least the minimum size below.</p>
+            <label><input type="radio" name="hull" value="rect" aria-describedby="hull-rect-hint" /> Fill the whole rectangle</label>
+            <p id="hull-rect-hint" class="hint">Often impossible with this tile set; if so it says so rather than looping.</p>
+            <label><input type="radio" name="hull" value="custom" aria-describedby="hull-custom-hint" /> Draw an outline</label>
+            <p id="hull-custom-hint" class="hint">Tick the cells the ship should occupy.</p>
+          </div>
+          <div id="outline-editor" hidden>
+            <div class="row">
+              <button type="button" id="outline-ellipse">Oval</button>
+              <button type="button" id="outline-fill">All cells</button>
+              <button type="button" id="outline-clear">Clear</button>
+            </div>
+            <div id="outline" role="group" aria-label="Hull outline. Tick each cell the ship occupies."></div>
+          </div>
+          <div class="row">
+            <label for="minCells">Minimum size <span class="unit">(cells)</span></label>
+            <input id="minCells" type="number" inputmode="numeric" min="1" value="8" aria-describedby="min-hint" />
+          </div>
+          <p id="min-hint" class="hint">Only used when the solver chooses the shape: it rejects ships smaller than this.</p>
+        </fieldset>
+
+        <fieldset>
+          <legend>Must include</legend>
+          <details id="facilities">
+            <summary id="facilities-summary" aria-describedby="facilities-hint">Must include: nothing chosen</summary>
+            <div id="facility-box">
+              <div id="facility-list" role="group" aria-labelledby="facilities-summary"></div>
+              <button type="button" id="facilities-clear">Clear choices</button>
+            </div>
+          </details>
+          <p id="facilities-hint" class="hint">
+            The ship will have at least one deck with each ticked feature. The number after each is how many different
+            decks have it. Asking for many features makes solving slower and may fail.
+          </p>
+        </fieldset>
+
+        <fieldset>
+          <legend>Search</legend>
+          <div class="row">
+            <label for="seed">Seed</label>
+            <input id="seed" type="number" inputmode="numeric" value="21" aria-describedby="seed-hint" />
+            <button type="button" id="randomize">New random seed</button>
+          </div>
+          <p id="seed-hint" class="hint">The same seed and settings always give the same ship.</p>
+          <div class="row">
+            <label for="attempts">Give up after <span class="unit">(attempts)</span></label>
+            <input id="attempts" type="number" inputmode="numeric" min="1" max="200" value="20" aria-describedby="attempts-hint" />
+          </div>
+          <p id="attempts-hint" class="hint">Each attempt starts over; a failed one is shown with the reason.</p>
+        </fieldset>
+
+        <fieldset>
+          <legend>Display</legend>
+          <div class="choices">
+            <label><input id="live" type="checkbox" checked aria-describedby="live-hint" /> Show the solver working</label>
+            <p id="live-hint" class="hint">Blue cells are undecided; the number is how many tile pieces could still go there.</p>
+            <label><input id="debug" type="checkbox" /> Draw the cell grid</label>
+          </div>
+        </fieldset>
+
+        <div class="buttons">
+          <button id="go" type="submit" disabled>Loading tiles…</button>
+          <button id="stop" type="button" hidden>Stop</button>
+          <button id="download" type="button" disabled>Download PNG</button>
+        </div>
+        <p id="error" class="error" role="alert" hidden></p>
+      </form>
+
+      <section aria-labelledby="result-heading" id="result">
+        <h2 id="result-heading">Deck plan</h2>
+        <p id="status" aria-live="off">Loading tiles…</p>
+        <p id="announce" class="sr-only" role="status" aria-live="polite"></p>
+        <canvas id="ship" role="img" aria-label="No deck plan generated yet" aria-describedby="parts-heading" hidden></canvas>
+        <div id="parts-box" hidden>
+          <h3 id="parts-heading">Decks used</h3>
+          <ol id="parts"></ol>
+        </div>
+      </section>
+    </main>
 
     <footer>
       <p>
