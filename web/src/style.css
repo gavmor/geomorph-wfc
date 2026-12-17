@@ -28,6 +28,10 @@ legend { font-weight: 600; padding: 0 .4rem; }
 #outline .mantine-Checkbox-input { cursor: pointer; }
 #status { min-height: 1.5em; font-variant-numeric: tabular-nums; }
 #ship { max-width: 100%; height: auto; background: #fff; border: 1px solid var(--line); }
+.manifest { margin-top: .75rem; padding: .75rem; border: 1px solid var(--line); border-radius: .4rem; font-size: .9rem; }
+.manifest h3, .manifest p { margin: 0 0 .4rem; }
+.manifest details { margin-top: .35rem; }
+.manifest summary { cursor: pointer; font-weight: 600; }
 #parts { columns: 2 22rem; font-size: .9rem; padding-left: 1.75rem; }
 footer { margin-top: 2rem; font-size: .8rem; color: var(--muted); }
 a { color: inherit; }

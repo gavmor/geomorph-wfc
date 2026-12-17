@@ -32,7 +32,11 @@ class Econ:
     berths: int
     rooms: int  # staterooms of any class
     uses: tuple[tuple[str, int], ...] = field(default=())
-    exact: bool = True  # False: matched by catalogue number only, so the shipyard may hold a sibling variant
+    exact: bool = True  # retained in the export schema; accepted joins are always exact
+    room_single: int = 0
+    room_double: int = 0
+    room_high: int = 0
+    room_luxury: int = 0
 
 
 def load_shipyard(directory: Path) -> dict[str, list[dict]]:
@@ -67,25 +71,25 @@ def catalogue_keys(name: str) -> list[str]:
 
 
 def match_entry(name: str, shipyard: dict[str, list[dict]], cells: int | None = None) -> tuple[dict, bool] | None:
-    """The shipyard entry for a tile name and whether the title matched exactly, or None.
+    """Return a unique normalized-title match under the catalogue number, or None.
 
-    An exact title match wins. Failing that, a key with a single entry is accepted but reported
-    as approximate (the shipyard may hold a sibling variant of the same geomorph). Anything
-    ambiguous is refused rather than guessed. With `cells`, entries whose footprint
-    (squares / 10 per side) does not cover that many cells are rejected."""
-    for key in catalogue_keys(name):
-        candidates = [
-            c for c in shipyard.get(key, [])
-            if cells is None or (c["sizeX"] // 10) * (c["sizeY"] // 10) == cells
-        ]
-        if not candidates:
-            continue
-        exact = [c for c in candidates if normalize_title(c["url"]) == normalize_title(name)]
-        if len(exact) == 1:
-            return exact[0], True
-        if len(candidates) == 1:
-            return candidates[0], False
-    return None
+    Upstream suffixes identify entries, not necessarily the variant tag in the PNG
+    (for example 548-1 points to a title tagged (2)). Search every suffix and
+    refuse ambiguous titles. Footprints must also agree when `cells` is given.
+    """
+    keys = catalogue_keys(name)
+    if not keys:
+        return None
+    base = keys[-1]
+    title = normalize_title(name)
+    exact = [
+        c for key, entries in shipyard.items()
+        if key == base or re.fullmatch(re.escape(base) + r"-\d+", key)
+        for c in entries
+        if (cells is None or (c["sizeX"] // 10) * (c["sizeY"] // 10) == cells)
+        and normalize_title(c["url"]) == title
+    ]
+    return (exact[0], True) if len(exact) == 1 else None
 
 
 def econ_for(name: str, shipyard: dict[str, list[dict]], cells: int) -> Econ | None:
@@ -110,6 +114,10 @@ def econ_of(entry: dict, exact: bool = True) -> Econ:
         cargo=int(uses.get("Cargo", 0)),
         berths=int(single + 2 * double + high + luxury),
         rooms=int(single + double + high + luxury),
+        room_single=int(single),
+        room_double=int(double),
+        room_high=int(high),
+        room_luxury=int(luxury),
         uses=tuple(sorted((k, int(v)) for k, v in uses.items() if v)),
         exact=exact,
     )

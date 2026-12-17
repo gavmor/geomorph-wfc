@@ -4,6 +4,7 @@
  * up as a disagreement here. Used by the tests only.
  */
 import { expect } from "vitest";
+import type { Role } from "../src/highguard";
 import type { Ship } from "../src/ship";
 import {
   ZONE_LOUD,
@@ -12,6 +13,41 @@ import {
   opposite,
   type TilesetData,
 } from "../src/tileset";
+
+/** Independently total placed physical data and apply the unrearranged design formulas.
+ * These checks deliberately do not call the manifest, solver floors, or their helpers.
+ * Engineering combines jump drive, manoeuvre drive and a TL12 fusion plant.
+ */
+export function expectRole(data: TilesetData, ship: Pick<Ship, "placements">, role: Role): void {
+  const total = { tons: 0, fuel: 0, eng: 0, cargo: 0, berths: 0 };
+  let highLuxury = 0;
+  for (const p of ship.placements) {
+    const hg = data.tiles[p.tile]?.hg;
+    expect(hg, `missing physical data for tile ${p.tile}`).toBeDefined();
+    highLuxury += (hg!.room_high ?? 0) + (hg!.room_luxury ?? 0);
+    for (const k of Object.keys(total) as (keyof typeof total)[]) {
+      expect(Number.isFinite(hg![k]) && hg![k] >= 0, `invalid ${k} for tile ${p.tile}`).toBe(true);
+      total[k] += hg![k];
+    }
+  }
+  const H = total.tons, J = role.jump, G = role.thrust;
+  const jumpDrive = J > 0 ? Math.max(10, 5 + 0.025 * J * H) : 0;
+  const manoeuvre = G > 0 ? Math.max(0.5, G) * H * 0.01 : 0;
+  const plant = (0.2 * H + 0.1 * G * H + 0.1 * J * H) / 15;
+  let crew = 1 + (J > 0 ? 1 : 0) + Math.ceil((jumpDrive + manoeuvre) / 35) + Math.ceil(H / 1000);
+  if (total.berths > 120) crew += Math.floor(total.berths / 120);
+  if (H >= 2000) crew += Math.floor(H / 2000);
+  crew += Math.floor(crew / 20);
+  const highStewards = Math.ceil(highLuxury / 10);
+  crew += Math.max(0, highStewards + Math.floor((total.berths - highLuxury - crew - highStewards) / 100));
+  const atLeast = (label: string, have: number, need: number) =>
+    expect(have + 1e-9, `${label}: have ${have}, need ${need}`).toBeGreaterThanOrEqual(need);
+  atLeast("hull", H, 200);
+  atLeast("fuel", total.fuel, 0.1 * J * H + 0.1 * plant);
+  atLeast("engineering", total.eng, jumpDrive + manoeuvre + plant);
+  atLeast("cargo", total.cargo, role.cargoPct * H / 100);
+  atLeast("berths", total.berths, crew + role.passengers);
+}
 
 export interface Adjacency {
   readonly patternCount: number;

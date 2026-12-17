@@ -1,13 +1,14 @@
 % Starship deck plan: choose whole geomorph tiles on a grid.
 %
 % Data from the tile pipeline (tileset.lp):
-%   size/3 side/5 opn/4 port/4 match/2 empty_socket/1 loud/1 personnel/1
+%   size/3 side/5 opn/4 port/4 match/2 empty_socket/1 loud/1 personnel/1 tons/2 attr/3
 % Facts the app adds per request:
 %   gw(W). gh(H).        grid size in cells
 %   inmask(X,Y).         cells the hull may occupy
 %   free.                the solver may leave masked cells empty (it picks the silhouette)
 %   mincells(N).         at least N occupied cells
 %   required(R). member(R,T).   some placed tile must be in each required set R
+%   need(K,A,B,C).       ship role: sum over placed tiles of (A*attr_K - B*tons) >= C (see highguard.ts)
 %
 % Directions: 0=N 1=E 2=S 3=W.
 
@@ -58,5 +59,14 @@ reach(X,Y) :- occupied(X,Y), not before(X,Y).
 reach(X+DX,Y+DY) :- reach(X,Y), dir(D,DX,DY), occupied(X+DX,Y+DY), open_at(X,Y,D).
 reach(X+DX,Y+DY) :- reach(X,Y), dir(D,DX,DY), opp(D,O), occupied(X+DX,Y+DY), open_at(X+DX,Y+DY,O).
 :- occupied(X,Y), not reach(X,Y).
+
+% --- ship role: High Guard 2022 floors, only when the request states some --------
+% Hull tonnage is the sum of tons(T,N) over placed tiles, the same total the manifest
+% card uses. Each need(K,A,B,C) is one linear floor over all placed tiles; tiles without
+% tonnage data cannot be used under a role. Satisficing only: no optimisation.
+val(K,T,V) :- attr(K,T,V).
+val(K,T,0) :- need(K,_,_,_), tons(T,_), not attr(K,T,_).
+:- need(K,A,B,C), #sum { A*V - B*N, T,X,Y : place(T,X,Y), tons(T,N), val(K,T,V) } < C.
+:- need(_,_,_,_), place(T,_,_), not tons(T,_).
 
 #show place/3.

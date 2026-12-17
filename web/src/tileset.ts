@@ -1,8 +1,29 @@
 /** What `pipeline/geomorph_wfc/export_site.py` writes to tileset.json. */
+export interface TileHg {
+  /** total dTons: the sum of the tile's usage breakdown, as geomorph-shipyard's builder totals a ship */
+  tons: number;
+  fuel: number;
+  eng: number;
+  cargo: number;
+  /** people who can sleep aboard: single + 2 x double + high + luxury staterooms */
+  berths: number;
+  /** staterooms of any class */
+  rooms: number;
+  /** Room counts; absent in older exported tilesets. */
+  room_single?: number;
+  room_double?: number;
+  room_high?: number;
+  room_luxury?: number;
+  /** dTons by use (Fuel, Engineering, Cargo, Staterooms, Lounge, ...) */
+  uses: Record<string, number>;
+  /** 0: matched by catalogue number only, so the shipyard may hold a sibling variant */
+  exact: number;
+}
+
 export interface TilesetData {
   cellPx: number;
   marginPx: number;
-  tiles: { name: string; img: number; rot: number; cw: number; ch: number; zone?: number }[];
+  tiles: { name: string; img: number; rot: number; cw: number; ch: number; zone?: number; hg?: TileHg }[];
   /** chunk -> [tile index, column in tile, row in tile]; the last chunk is the empty one. Chunks are how ships are drawn and checked. */
   chunks: [number, number, number][];
   /** chunk -> socket id per side N E S W, -1 where the side borders a sibling chunk */

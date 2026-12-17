@@ -15,8 +15,8 @@ rules file holds no data and this file holds no logic:
 and, for tiles found in geomorph-shipyard's data (see shipyard.py):
 
   tons(T,N).            total dTons (sum of the tile's usage breakdown)
-  attr(K,T,V).          V dTons of fuel / eng / cargo, or V berths, for tile T
-                        (K = fuel, eng, cargo, berths); zero values are omitted
+  attr(K,T,V).          dTons, berths, or room class counts for tile T;
+                        zero values are omitted
 """
 
 from __future__ import annotations
@@ -24,7 +24,7 @@ from __future__ import annotations
 from .tileset import TileSet
 from .zones import ZONE_LOUD, ZONE_PERSONNEL
 
-ATTRS = ("fuel", "eng", "cargo", "berths")
+ATTRS = ("fuel", "eng", "cargo", "berths", "room_single", "room_double", "room_high", "room_luxury")
 
 
 def tileset_to_lp(ts: TileSet) -> str:

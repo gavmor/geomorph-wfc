@@ -26,12 +26,26 @@ def test_titles_ignore_folder_extension_mirror_and_variant_tags():
 def test_exact_title_beats_a_looser_key_match():
     sy = {"359": [entry("edge/359 [100x50] Engineering.png", 2, {"Engineering": 50})],
           "127": [entry("core/127 [100x100] (2) Bays - Door.png", 4, {"Cargo": 10}),
-                  entry("core/127 [100x100] (3) Bays.png", 4, {"Cargo": 20})]}
+                  entry("core/127 [100x100] (3) Bays - Upper.png", 4, {"Cargo": 20})]}
     sy["127-1"] = [entry("core/127 [100x100] (1) Bays.png", 4, {"Cargo": 30})]
     found = match_entry("127 [100x100] (1) Bays", sy, 4)
     assert found is not None and found[1] and found[0]["uses"] == {"Cargo": 30}
     found = match_entry("359 [100x50] (2) Engineering - Lower", sy, 2)
-    assert found is not None and not found[1] and found[0]["uses"] == {"Engineering": 50}
+    assert found is None
+    assert econ_for("359 [100x50] (2) Engineering - Lower", sy, 2) is None
+
+
+def test_title_match_searches_all_suffix_keys_not_just_the_tile_variant():
+    sy = {"548-1": [entry("corner/548 [50x50] (2) Arboretum - Lower (Fresher).png", 1, {"Cargo": 10})],
+          "548-2": [entry("corner/548 [50x50] (2) Arboretum - Upper (Lounge).png", 1, {"Cargo": 20})]}
+    found = match_entry("548 [50x50] (2) Arboretum - Lower (Fresher)", sy, 1)
+    assert found is not None and found[0]["uses"] == {"Cargo": 10}
+
+
+def test_duplicate_exact_titles_across_keys_are_ambiguous():
+    sy = {"1-1": [entry("a/1 [50x50] (1) X.png", 1, {"Cargo": 5})],
+          "1-2": [entry("b/1 [50x50] (2) X.png", 1, {"Cargo": 6})]}
+    assert match_entry("1 [50x50] (1) X", sy, 1) is None
 
 
 def test_ambiguous_and_wrongly_sized_entries_are_refused():

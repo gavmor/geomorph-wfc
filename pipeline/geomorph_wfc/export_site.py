@@ -36,7 +36,9 @@ def tileset_to_json(ts: TileSet, root: Path, scale: int) -> tuple[dict, dict[str
         if p.econ:  # dTons and what they are used for, from geomorph-shipyard; absent when the tile is not in its data
             e = p.econ
             tile["hg"] = {"tons": e.tons, "fuel": e.fuel, "eng": e.eng, "cargo": e.cargo,
-                          "berths": e.berths, "rooms": e.rooms, "uses": dict(e.uses), "exact": int(e.exact)}
+                          "berths": e.berths, "rooms": e.rooms, "uses": dict(e.uses), "exact": int(e.exact),
+                          "room_single": e.room_single, "room_double": e.room_double,
+                          "room_high": e.room_high, "room_luxury": e.room_luxury}
         tiles.append(tile)
     data = {
         "cellPx": CELL_SQUARES * SQUARE_PX // scale,
@@ -79,8 +81,7 @@ def main(argv: list[str] | None = None) -> int:
     (a.public / "tileset.lp").write_text(tileset_to_lp(ts))
     size = sum(p.stat().st_size for p in out.glob("*.webp"))
     with_data = sum(1 for p in ts.pieces if p.econ)
-    approx = sum(1 for p in ts.pieces if p.econ and not p.econ.exact) // 4
-    print(f"{len(ts.pieces)} orientations ({with_data} with shipyard tonnage, about {approx} designs by catalogue number only), {ts.n} chunks, {len(images)} images, {size / 1e6:.1f} MB of WebP")
+    print(f"{len(ts.pieces)} orientations ({with_data} with strict shipyard tonnage), {ts.n} chunks, {len(images)} images, {size / 1e6:.1f} MB of WebP")
     return 0
 
 

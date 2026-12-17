@@ -1,4 +1,5 @@
 import { matches } from "./facilities";
+import { floorsFor, type Role } from "./highguard";
 import type { TilesetData } from "./tileset";
 
 /** A tile that must appear: a name keyword, or a labelled set of alternative keywords. */
@@ -14,6 +15,8 @@ export interface ShipOptions {
   seed: number;
   require?: Requirement[];
   minCells?: number;
+  /** High Guard 2022 physical floors for a ship role; omitted = no ship rules */
+  role?: Role | null;
 }
 
 export interface Placement {
@@ -49,6 +52,7 @@ export function requestFacts(data: TilesetData, opts: ShipOptions): string {
   for (let y = 0; y < h; y++) for (let x = 0; x < w; x++) if (!opts.mask || opts.mask[y * w + x]) lines.push(fact("inmask", x, y));
   if (opts.free) lines.push("free.");
   if (opts.minCells) lines.push(fact("mincells", opts.minCells));
+  if (opts.role) for (const f of floorsFor(opts.role)) lines.push(`need(${f.kind},${f.a},${f.b},${f.c}).`);
   (opts.require ?? []).forEach((req, r) => {
     lines.push(fact("required", r));
     const terms = typeof req === "string" ? req : req.terms;

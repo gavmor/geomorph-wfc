@@ -1,6 +1,7 @@
 import { useEffect, useMemo, useRef, useState } from 'react';
 import type { FormEvent, KeyboardEvent } from 'react';
-import { Button, Checkbox, MantineProvider, MultiSelect, TextInput, Radio } from '@mantine/core';
+import { Button, Checkbox, MantineProvider, MultiSelect, NativeSelect, TextInput, Radio } from '@mantine/core';
+import { ROLES, summarize, type Role } from './highguard';
 import { FACILITIES, displayName, facilityCounts } from './facilities';
 import { drawShip } from './render';
 import type { Ship, ShipOptions } from './ship';
@@ -23,6 +24,28 @@ function resizeOutline(old: Outline, w: number, h: number): Outline {
   }) };
 }
 
+const fmt = (n: number) => Number(n.toFixed(2)).toLocaleString();
+
+function ManifestCard({ data, ship, role }: { data: TilesetData; ship: Ship; role: Role | null }) {
+  const m = summarize(data, ship, role);
+  return <section className="manifest" aria-labelledby="manifest-heading">
+    <h3 id="manifest-heading">Ship manifest — estimates</h3>
+    <p>Role: {role?.label ?? 'Free'}</p>
+    {(m.unknownDecks > 0 || m.approximateDecks > 0) && <p>Incomplete or approximate data: {m.unknownDecks} decks uncounted; {m.approximateDecks} matched approximately. Estimates may be incomplete.</p>}
+    <p>Hull {fmt(m.hull)} dTons · {m.decks} decks · Fuel {fmt(m.fuel)} dTons · Engineering {fmt(m.engineering)} dTons · Cargo {fmt(m.cargo)} dTons · {m.berths} berths</p>
+    <p>Estimated capability: {m.capability ? `J-${m.capability.jump} / M-${m.capability.thrust}` : 'unavailable'} · Design used for estimates: J-{m.design.jump} / M-{m.design.thrust} · Estimated crew {m.crewCount} · Passenger berths {m.passengers}</p>
+    <p>Estimated total ship cost {fmt(m.shipCost)} MCr · Estimated monthly expenses {fmt(m.expenses)} KCr/month</p>
+    {m.checks.length > 0 && <details><summary>Role requirements</summary><ul>{m.checks.map((c) => <li key={c.label}>{c.label}: {fmt(c.have)} / {fmt(c.need)} {c.unit} — {c.ok ? 'met' : 'not met'}</li>)}</ul></details>}
+    <details><summary>Estimate assumptions and breakdown</summary>
+      <ul>{m.assumptions.filter((a) => !/\brevenue\b|\bnet\b/i.test(a)).map((a) => <li key={a}>{a}</li>)}</ul>
+      <p>Uses: {m.uses.map(([name, value]) => `${name} ${fmt(value)} dTons`).join(', ') || 'none recorded'}</p>
+      <p>Crew: {m.crew.map((c) => `${c.kind} ${c.amount}`).join(', ') || 'none'}</p>
+      <p>Cost: {m.costs.map((c) => `${c.item} ${fmt(c.mcr)} MCr`).join(', ') || 'none recorded'}</p>
+      <p>Monthly: {m.monthly.map((c) => `${c.item} ${fmt(c.kcr)} KCr`).join(', ')}</p>
+    </details>
+  </section>;
+}
+
 function ShipApp() {
   const [data, setData] = useState<TilesetData | null>(null);
   const [ready, setReady] = useState(false);
@@ -40,6 +63,8 @@ function ShipApp() {
   const [debug, setDebug] = useState(false);
   const [canvasVisible, setCanvasVisible] = useState(false);
   const [ship, setShip] = useState<Ship | null>(null);
+  const [roleId, setRoleId] = useState('free');
+  const [solvedRole, setSolvedRole] = useState<Role | null>(null);
   const [downloadSeed, setDownloadSeed] = useState(21);
   const canvas = useRef<HTMLCanvasElement>(null);
   const tileFacts = useRef('');
@@ -122,6 +147,7 @@ function ShipApp() {
       width: w, height: h, mask: hull === 'custom' ? mask : undefined, free: hull === 'auto',
       seed: Math.round(Number(seed)) || 0, minCells: Math.max(1, Math.round(Number(minimum)) || 1),
       require: chosen.map(({ label, terms }) => ({ label, terms })),
+      role: ROLES.find((role) => role.id === roleId) ?? null,
     };
     const target = canvas.current;
     const started = performance.now();
@@ -141,7 +167,7 @@ function ShipApp() {
       } else {
         await drawShip(target, data, result, base, debug);
         if (!mounted.current) return;
-        setCanvasVisible(true); setShip(result); setDownloadSeed(options.seed);
+        setCanvasVisible(true); setShip(result); setSolvedRole(options.role ?? null); setDownloadSeed(options.seed);
         const message = `Solved in ${((performance.now() - started) / 1000).toFixed(1)} s.`;
         setStatus(message); announce(`${message} ${result.placements.length} decks placed; the list follows the picture.`);
       }
@@ -174,10 +200,12 @@ function ShipApp() {
         <h2 id="result-heading">Deck plan</h2><p id="status" aria-live="off">{status}</p>
         <p id="announce" className="sr-only" role="status" aria-live="polite">{announcement}</p>
         <canvas id="ship" ref={canvas} role="img" aria-label={ship ? `Generated deck plan: ${ship.placements.length} decks on a ${ship.width} by ${ship.height} grid of 50-foot cells. The list of decks follows.` : 'No deck plan generated yet'} aria-describedby="parts-heading" hidden={!canvasVisible} />
+        {ship && data && <ManifestCard data={data} ship={ship} role={solvedRole} />}
         <div id="parts-box" hidden={!ship}><h3 id="parts-heading">Decks used</h3><ol id="parts">{ship?.placements.map((p, i) => { const t = data!.tiles[p.tile]!; return <li key={i}>Row {p.y + 1}, column {p.x + 1}: {displayName(t.name)} ({t.cw} by {t.ch} cells{t.rot ? `, turned ${t.rot * 90}°` : ''}{zoneNames(t.zone).length ? `; ${zoneNames(t.zone).join(', ')}` : ''})</li>; })}</ol></div>
       </section>
       <form id="controls" aria-describedby="intro" onSubmit={(e) => { void generate(e); }}>
         <h2 className="settings-title">Ship settings</h2>
+        <NativeSelect label="Ship role" description="Free adds no role requirements. Presets impose minimum fuel, engineering, berths and cargo." value={roleId} onChange={(e) => setRoleId(e.currentTarget.value)} disabled={busy} data={[{ value: 'free', label: 'Free' }, ...ROLES.map((role) => ({ value: role.id, label: role.label }))]} />
         <fieldset disabled={busy}><legend>Size</legend><div className="row size-row">
           <TextInput type="number" id="width" label="Width (cells)" min={1} max={12} value={width} onChange={(e) => updateDimensions(e.currentTarget.value, height)} required description="Each cell is 50 ft square." />
           <TextInput type="number" id="height" label="Height (cells)" min={1} max={8} value={height} onChange={(e) => updateDimensions(width, e.currentTarget.value)} required />
