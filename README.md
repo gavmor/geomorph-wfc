@@ -9,7 +9,7 @@ Live: https://www.gavmor.com/geomorph-wfc/
 ## Layout
 
 - `web/` (Preact, Mantine, Vite, pnpm): the app. Solving runs in a Web Worker on [@quokkaquery/wfc](https://github.com/Nodlume/wfc) (MIT). The code here builds the adjacency from the exported sockets and adds the ship-specific constraints: hull silhouette, free mode, required tiles, connectivity, minimum size.
-- `pipeline/` (Python, build time): reads the tile PNGs, works out each tile's edge sockets, and exports `tileset.json` plus downscaled WebP images for the site. It also holds the first implementation, a standalone Python solver and CLI (`geomorph-wfc`), kept as a reference and for tests.
+- `pipeline/` (Python, build time): reads the tile PNGs, derives edge sockets and tile metadata, and exports `tileset.json` plus downscaled WebP images for the site. It contains no solver; all solving and rules live in the TypeScript app.
 
 ## Build
 
@@ -21,7 +21,7 @@ cd pipeline && uv venv && uv pip install -e '.[dev]'
 cd ../web && pnpm install && pnpm dev          # or: pnpm build, pnpm test
 ```
 
-`pnpm test` runs the solver against the exported tileset (skipped if `web/public/tileset.json` is missing). `GEOMORPH_TILES=/path/to/Geomorphs .venv/bin/python -m pytest` runs the Python tests, including one on the real tiles.
+`pnpm test` runs the solver against the exported tileset (skipped if `web/public/tileset.json` is missing). `.venv/bin/python -m pytest` runs the Python extraction and export tests.
 
 Deploy: pushing to `main` runs `.github/workflows/deploy.yml`, which downloads the tiles, exports them, runs the tests, builds `web/dist` and deploys it to GitHub Pages. A manual run is available from the Actions tab.
 

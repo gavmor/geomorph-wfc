@@ -1,12 +1,11 @@
-"""Turn a directory of geomorph PNGs into WFC chunks.
+"""Turn a directory of geomorph PNGs into the metadata the web solver consumes.
 
 Geomorphs come in three footprints on a 10x10-square (50 ft) base cell:
-corner 1x1, edge 2x1, core and end 2x2. WFC wants uniform cells, so every
-tile is cut into 1x1-cell *chunks*. Sides on a tile's outside carry the
-socket read off the picture; sides between two chunks of the same tile carry
-an internal id that only the matching sibling chunk accepts. That way a
-solver that only knows "which chunk may sit next to which" still always
-places whole tiles.
+corner 1x1, edge 2x1, core and end 2x2. Each tile is cut into 1x1-cell
+*chunks*. Sides on a tile's outside carry the socket read off the picture;
+sides between two chunks of the same tile carry an internal id linking the
+sibling chunk. Export_site serialises these chunks, socket matches and tile
+tags for the TypeScript solver; no solving happens here.
 """
 
 from __future__ import annotations
@@ -17,13 +16,12 @@ from pathlib import Path
 import numpy as np
 
 from .sockets import SEG_PX, SIDES, SQUARE_PX, edge_sockets, load_rgba, tile_squares
-from .zones import ZONE_LOUD, ZONE_PERSONNEL, classify_zone
+from .zones import classify_zone
 
 CELL_SQUARES = 10
 SEGS_PER_CELL = CELL_SQUARES * SQUARE_PX // SEG_PX  # 40
 FOLDERS = ("50x50 Corner", "100x50 Edge", "100x100 Core", "100x100 End")
-VOID = "_" * SEGS_PER_CELL
-OUTSIDE = "~"  # socket of the virtual empty chunk: open space beyond the hull
+OUTSIDE = "~"  # socket of the virtual empty cell: open space beyond the hull
 # Tile catalogue numbers whose art puts a manoeuvre-drive nozzle on a tile
 # boundary, and the side(s) it fires through in the unrotated image. These
 # sides may only face open space, never another deck tile.
@@ -33,9 +31,7 @@ ENGINE_PORTS: dict[str, tuple[str, ...]] = {
     "713": ("N",),          # twin MAN nozzles on the north edge
     "716": ("N",),          # M thrusters vent north through the upper hull
 }
-# direction vectors in (dx, dy); index matches SIDES = N, E, S, W
-DIRS = ((0, -1), (1, 0), (0, 1), (-1, 0))
-OPPOSITE = (2, 3, 0, 1)
+OPPOSITE = (2, 3, 0, 1)  # SIDES = N, E, S, W
 
 
 @dataclass(frozen=True)
@@ -47,6 +43,7 @@ class Piece:
     cw: int  # width in cells after rotation
     ch: int
     zone: int = 0  # acoustic zone bits from zones.py
+
 
 @dataclass(frozen=True)
 class Chunk:
@@ -69,20 +66,10 @@ class TileSet:
             if c.piece >= 0:
                 p = pieces[c.piece]
                 self.weight[k] = 1.0 / (p.cw * p.ch)
-        self.port = np.zeros((4, n), dtype=bool)
-        for k, c in enumerate(chunks):
-            for d in range(4):
-                self.port[d, k] = bool(c.ports & (1 << d))
-        # Acoustic zoning: loud tiles may not share a wall with personnel tiles.
-        self.zone = np.array([pieces[c.piece].zone if c.piece >= 0 else 0 for c in chunks], dtype=np.uint8)
-        self.loud = (self.zone & ZONE_LOUD) != 0
-        self.personnel = (self.zone & ZONE_PERSONNEL) != 0
-        # profile bits used by the solver's socket cache: 1 = origin is personnel, 2 = origin is loud
-        self.profile = self.personnel.astype(np.uint8) | (self.loud.astype(np.uint8) << 1)
         self._build_compat()
 
-    # -- compatibility tables -------------------------------------------------
     def _build_compat(self) -> None:
+        """Assign socket ids and the socket-to-socket face-match table."""
         n = self.n
         ext_index: dict[str, int] = {}
         ext_strs: list[str] = []
@@ -107,43 +94,16 @@ class TileSet:
             self.partner[d1, k1] = k2
             self.partner[d2, k2] = k1
         arr = np.array([[ord(ch) for ch in s] for s in ext_strs], dtype=np.uint8)
-        self.ext_arr = arr
-        self.n_ext = len(ext_strs)
-        # sock_ok[d]: (n_ext, n) -- may a chunk whose side d is this socket
-        # have chunk k as its neighbour in direction d?
-        self.sock_ok = []
         mism = self._mismatch_matrix(arr)
         match = mism <= TOLERANCE
-        # Open space outside the hull ("hull" sockets) may only face the outside:
-        # the virtual empty chunk, or the edge of the map. Two real tiles may
-        # never meet hull-to-hull, and a hull side never mates with a bulkhead.
+        # Open space outside the hull ("_") and the virtual OUTSIDE socket may
+        # only face outside; two real hull sides never mate and hull never
+        # mates with a bulkhead.
         is_out = (arr == ord(OUTSIDE)).all(axis=1)
         hull = (arr == ord("_")).sum(axis=1) >= HULL_FRACTION * arr.shape[1]
         either = hull[:, None] | hull[None, :] | is_out[:, None] | is_out[None, :]
         outside = (hull[:, None] & is_out[None, :]) | (is_out[:, None] & hull[None, :]) | (is_out[:, None] & is_out[None, :])
-        match = np.where(either, outside, match)
-        self.match = match  # (n_ext, n_ext): may socket a face socket b across a shared edge?
-        for d in range(4):
-            ids = self.ext_id[OPPOSITE[d]]  # neighbour's facing socket
-            ok = np.zeros((self.n_ext, n), dtype=bool)
-            has = ids >= 0
-            ok[:, has] = match[:, ids[has]]
-            self.sock_ok.append(ok)
-        # An engine exhaust port may only face EMPTY (open space), and no
-        # ordinary deck side may mate with a port.
-        out_id = ext_index.get(OUTSIDE * SEGS_PER_CELL)
-        for d in range(4):
-            port_neighbors = self.port[OPPOSITE[d]]
-            self.sock_ok[d][:, port_neighbors] = False
-            if out_id is not None:
-                self.sock_ok[d][out_id, port_neighbors] = True
-        # border_ok[d][k]: chunk k may face the outside of the map in direction d
-        self.border_ok = np.zeros((4, n), dtype=bool)
-        for d in range(4):
-            ids = self.ext_id[d]
-            has = ids >= 0
-            self.border_ok[d, has] = (hull | is_out)[ids[has]]
-        self.border_ok |= self.port
+        self.match = np.where(either, outside, match)  # socket a may face socket b?
 
     @staticmethod
     def _mismatch_matrix(arr: np.ndarray) -> np.ndarray:
@@ -152,18 +112,6 @@ class TileSet:
         for a in range(0, m, 256):
             out[a : a + 256] = (arr[a : a + 256, None, :] != arr[None, :, :]).sum(axis=2)
         return out
-
-    def matching(self, keyword: str) -> np.ndarray:
-        """Boolean mask over chunks: those belonging to a tile whose name contains `keyword`."""
-        kw = keyword.lower()
-        return np.array([c.piece >= 0 and kw in self.pieces[c.piece].name.lower() for c in self.chunks])
-
-    def describe(self, k: int) -> str:
-        c = self.chunks[k]
-        if c.piece < 0:
-            return "(empty)"
-        p = self.pieces[c.piece]
-        return f"{p.name} r{p.rot} [{c.i},{c.j}]"
 
 
 TOLERANCE = 3  # segments (quarter squares) two facing sockets may disagree by
@@ -228,4 +176,3 @@ def load_tileset(root: str | Path, rotations: tuple[int, ...] = (0, 1, 2, 3), li
     out = OUTSIDE * SEGS_PER_CELL
     chunks.append(Chunk(-1, 0, 0, (out, out, out, out)))
     return TileSet(pieces, chunks)
-

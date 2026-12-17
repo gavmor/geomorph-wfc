@@ -42,8 +42,6 @@ jobs:
 
       - name: Test tile pipeline
         working-directory: pipeline
-        env:
-          GEOMORPH_TILES: ${{ runner.temp }}/geomorphs
         run: .venv/bin/python -m pytest -q
 
       - name: Export tile data

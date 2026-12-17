@@ -1,15 +1,12 @@
 [project]
-name = "geomorph-wfc"
+name = "geomorph-wfc-pipeline"
 version = "0.1.0"
-description = "Wave function collapse solver for Traveller starship geomorphs"
+description = "Build-time tileset extractor and exporter for geomorph-wfc"
 requires-python = ">=3.11"
 dependencies = ["numpy", "pillow"]
 
 [project.optional-dependencies]
 dev = ["pytest"]
-
-[project.scripts]
-geomorph-wfc = "geomorph_wfc.cli:main"
 
 [build-system]
 requires = ["hatchling"]
