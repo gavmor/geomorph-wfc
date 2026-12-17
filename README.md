@@ -2,7 +2,7 @@
 
 Wave function collapse over Robert Pearce's Traveller starship geomorphs (Eric B. Smith's PNG conversion). It fills a grid, or a silhouette you draw, with whole geomorph tiles whose walls, doors and hull line up, and draws the deck plan.
 
-Live: https://gavmor.github.io/geomorph-wfc/
+Live: https://www.gavmor.com/geomorph-wfc/
 
 ![example](docs/example.png)
 
@@ -23,7 +23,7 @@ cd ../web && pnpm install && pnpm dev          # or: pnpm build, pnpm test
 
 `pnpm test` runs the solver against the exported tileset (skipped if `web/public/tileset.json` is missing). `GEOMORPH_TILES=/path/to/Geomorphs .venv/bin/python -m pytest` runs the Python tests, including one on the real tiles.
 
-Deploy: `pnpm build`, then publish `web/dist` to the `gh-pages` branch.
+Deploy: pushing to `main` runs `.github/workflows/deploy.yml`, which downloads the tiles, exports them, runs the tests, builds `web/dist` and deploys it to GitHub Pages. A manual run is available from the Actions tab.
 
 ## How it works
 
