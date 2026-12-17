@@ -23,6 +23,12 @@ cd ../web && pnpm install && pnpm dev          # or: pnpm build, pnpm test
 
 `pnpm test` runs the solver against the exported tileset (skipped if `web/public/tileset.json` is missing). `GEOMORPH_TILES=/path/to/Geomorphs .venv/bin/python -m pytest` runs the Python tests, including one on the real tiles.
 
+### Preact and Mantine compatibility
+
+The existing app remains vanilla TypeScript while migration proceeds. `web/compat-smoke.html` is a separate Vite entry that mounts a Mantine button inside `MantineProvider` and imports Mantine's CSS without changing the existing app's styles. Run `pnpm dev` and open `/compat-smoke.html`, or build and serve `dist/compat-smoke.html`, to exercise it. The button increments on click; `tests/mantine-compat.test.ts` also exercises it in jsdom.
+
+The lockfile currently resolves Preact 11.3.0 and Mantine core/hooks 8.3.18. React and React DOM imports, including JSX runtime and client entry points, are aliased to Preact compat by Vite. TypeScript uses React JSX types because Mantine components declare React types; React packages installed as peer dependencies are not intended as the browser renderer. Vitest inlines dependencies so aliases also apply inside Mantine; without that, the test hits an invalid hook call from a second React runtime. Vite 8 emits `use client` directive warnings for Mantine during the client-only build. The button smoke test does not establish compatibility of every Mantine component; browser, accessibility, and generator integration checks remain necessary during migration.
+
 Deploy: `pnpm build`, then publish `web/dist` to the `gh-pages` branch.
 
 ## How it works
