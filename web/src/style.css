@@ -18,13 +18,41 @@ h1 {
   margin-bottom: 0.2rem;
 }
 
-/* form */
-#controls {
+/* Settings panel and result share the available width on larger screens. */
+main {
   display: grid;
-  grid-template-columns: repeat(auto-fit, minmax(19rem, 1fr));
-  gap: 1rem;
+  grid-template-columns: minmax(0, 22rem) minmax(0, 1fr);
   align-items: start;
-  margin: 1rem 0;
+  gap: 1.5rem;
+}
+#controls {
+  min-width: 0;
+  padding: 1rem;
+  border: 1px solid var(--line);
+  border-radius: 0.75rem;
+}
+#controls h2, #result h2 {
+  margin: 0 0 0.25rem;
+}
+.settings-description {
+  margin: 0 0 0.75rem;
+  color: var(--muted);
+  font-size: 0.9rem;
+}
+#settings-options > summary {
+  cursor: pointer;
+  min-height: 2.75rem;
+  padding: 0.6rem 0;
+  font-weight: 600;
+}
+.settings-groups {
+  display: grid;
+  gap: 0.75rem;
+  margin-bottom: 1rem;
+}
+#result { min-width: 0; }
+@media (max-width: 48rem) {
+  main { grid-template-columns: minmax(0, 1fr); }
 }
 fieldset {
   margin: 0;
