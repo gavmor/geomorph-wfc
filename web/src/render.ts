@@ -40,6 +40,7 @@ export async function drawBoard(
   board: Board,
   base: string,
   debug = false,
+  isCurrent: () => boolean = () => true,
 ): Promise<void> {
   const { cellPx: cell, marginPx: margin } = data;
   const { width: w, height: h } = board;
@@ -47,6 +48,7 @@ export async function drawBoard(
   for (const k of board.cells) if (k >= 0 && data.chunks[k]![0] >= 0) needed.add(data.tiles[data.chunks[k]![0]]!.img);
   const loaded = new Map<number, HTMLImageElement>();
   await Promise.all([...needed].map(async (n) => loaded.set(n, await loadImage(base, n))));
+  if (!isCurrent()) return;
 
   if (canvas.width !== w * cell + 2 * margin || canvas.height !== h * cell + 2 * margin) {
     canvas.width = w * cell + 2 * margin;
