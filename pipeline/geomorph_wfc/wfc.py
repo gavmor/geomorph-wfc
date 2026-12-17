@@ -74,7 +74,7 @@ class Solver:
         """Chunks that may sit in direction d of any chunk still possible in `row`."""
         ts = self.ts
         idx = np.flatnonzero(row)
-        ext = np.unique(ts.ext_id[d, idx])
+        ext = np.unique(ts.ext_id[d, idx[~ts.port[d, idx]]])
         key = (d, ext.tobytes())
         hit = self._cache.get(key)
         if hit is None:
@@ -86,6 +86,8 @@ class Solver:
         out = hit.copy()
         partners = ts.partner[d, idx]
         out[partners[partners >= 0]] = True
+        if ts.port[d, idx].any():  # engine exhaust may only face empty space
+            out[ts.empty] = True
         return out
 
     def _propagate(self, poss: np.ndarray, start: list[int]) -> None:

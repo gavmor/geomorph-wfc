@@ -38,8 +38,10 @@ def tileset_to_json(ts: TileSet, root: Path, scale: int) -> tuple[dict, dict[str
         "sockets": ts.ext_id.T.tolist(),
         # chunk k, direction d: the sibling chunk that must sit there, or -1
         "partner": ts.partner.T.tolist(),
+        # chunk k: bitmask N=1 E=2 S=4 W=8 of sides an engine exhaust fires through
+        "ports": [int(c.ports) for c in ts.chunks],
         # chunk k, direction d: can you walk through that side (door or open floor, or a sibling chunk)?
-        "open": [[int(s.startswith("@") or "." in s) for s in c.socks] for c in ts.chunks],
+        "open": [[int(not (c.ports >> d & 1) and (s.startswith("@") or "." in s)) for d, s in enumerate(c.socks)] for c in ts.chunks],
         # socket id -> socket ids it may face across an edge
         "match": [[int(t) for t in row.nonzero()[0]] for row in ts.match],
         "weights": [float(w) for w in ts.weight],

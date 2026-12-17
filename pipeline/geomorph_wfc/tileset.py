@@ -23,6 +23,15 @@ SEGS_PER_CELL = CELL_SQUARES * SQUARE_PX // SEG_PX  # 40
 FOLDERS = ("50x50 Corner", "100x50 Edge", "100x100 Core", "100x100 End")
 VOID = "_" * SEGS_PER_CELL
 OUTSIDE = "~"  # socket of the virtual empty chunk: open space beyond the hull
+# Tile catalogue numbers whose art puts a manoeuvre-drive nozzle on a tile
+# boundary, and the side(s) it fires through in the unrotated image. These
+# sides may only face open space, never another deck tile.
+ENGINE_PORTS: dict[str, tuple[str, ...]] = {
+    "361": ("N",),          # twin manoeuvre drives, nozzles on the north edge
+    "584": ("N", "W"),      # drive in the chamfered north-west hull corner
+    "713": ("N",),          # twin MAN nozzles on the north edge
+    "716": ("N",),          # M thrusters vent north through the upper hull
+}
 # direction vectors in (dx, dy); index matches SIDES = N, E, S, W
 DIRS = ((0, -1), (1, 0), (0, 1), (-1, 0))
 OPPOSITE = (2, 3, 0, 1)
@@ -43,6 +52,7 @@ class Chunk:
     i: int  # cell offset inside the piece
     j: int
     socks: tuple[str, str, str, str]  # N E S W; "@..." = internal id
+    ports: int = 0  # bitmask N=1 E=2 S=4 W=8: sides an engine exhaust fires through
 
 
 class TileSet:
@@ -57,6 +67,10 @@ class TileSet:
             if c.piece >= 0:
                 p = pieces[c.piece]
                 self.weight[k] = 1.0 / (p.cw * p.ch)
+        self.port = np.zeros((4, n), dtype=bool)
+        for k, c in enumerate(chunks):
+            for d in range(4):
+                self.port[d, k] = bool(c.ports & (1 << d))
         self._build_compat()
 
     # -- compatibility tables -------------------------------------------------
@@ -107,12 +121,21 @@ class TileSet:
             has = ids >= 0
             ok[:, has] = match[:, ids[has]]
             self.sock_ok.append(ok)
+        # An engine exhaust port may only face EMPTY (open space), and no
+        # ordinary deck side may mate with a port.
+        out_id = ext_index.get(OUTSIDE * SEGS_PER_CELL)
+        for d in range(4):
+            port_neighbors = self.port[OPPOSITE[d]]
+            self.sock_ok[d][:, port_neighbors] = False
+            if out_id is not None:
+                self.sock_ok[d][out_id, port_neighbors] = True
         # border_ok[d][k]: chunk k may face the outside of the map in direction d
         self.border_ok = np.zeros((4, n), dtype=bool)
         for d in range(4):
             ids = self.ext_id[d]
             has = ids >= 0
             self.border_ok[d, has] = (hull | is_out)[ids[has]]
+        self.border_ok |= self.port
 
     @staticmethod
     def _mismatch_matrix(arr: np.ndarray) -> np.ndarray:
@@ -139,7 +162,7 @@ TOLERANCE = 3  # segments (quarter squares) two facing sockets may disagree by
 HULL_FRACTION = 0.9  # a side that is at least this void is open space outside the hull
 
 
-def _piece_chunks(pid: int, sides: dict[str, str], cw: int, ch: int) -> list[Chunk]:
+def _piece_chunks(pid: int, sides: dict[str, str], cw: int, ch: int, ports: int = 0) -> list[Chunk]:
     out = []
     for j in range(ch):
         for i in range(cw):
@@ -149,7 +172,16 @@ def _piece_chunks(pid: int, sides: dict[str, str], cw: int, ch: int) -> list[Chu
             s = sides["S"][lo:hi] if j == ch - 1 else f"@{pid}:H{i},{j + 1}"
             w = sides["W"][vlo:vhi] if i == 0 else f"@{pid}:V{i},{j}"
             e = sides["E"][vlo:vhi] if i == cw - 1 else f"@{pid}:V{i + 1},{j}"
-            out.append(Chunk(pid, i, j, (n, e, s, w)))
+            mask = 0
+            if ports & 1 and j == 0:
+                mask |= 1
+            if ports & 2 and i == cw - 1:
+                mask |= 2
+            if ports & 4 and j == ch - 1:
+                mask |= 4
+            if ports & 8 and i == 0:
+                mask |= 8
+            out.append(Chunk(pid, i, j, (n, e, s, w), mask))
     return out
 
 
@@ -177,9 +209,12 @@ def load_tileset(root: str | Path, rotations: tuple[int, ...] = (0, 1, 2, 3), li
                 sides = edge_sockets(rimg)
                 if not any("." in s for s in sides.values()):
                     break  # no door on any side: a token, vehicle or hull add-on, not a connectable deck
+                ports = 0
+                for side in ENGINE_PORTS.get(path.stem.split()[0], ()):
+                    ports |= 1 << ((SIDES.index(side) - rot) % 4)
                 pid = len(pieces)
                 pieces.append(Piece(pid, path, path.stem, rot, cw, ch))
-                chunks.extend(_piece_chunks(pid, sides, cw, ch))
+                chunks.extend(_piece_chunks(pid, sides, cw, ch, ports))
             if limit and len(pieces) >= limit:
                 break
     out = OUTSIDE * SEGS_PER_CELL

@@ -233,7 +233,7 @@ function ShipApp() {
     const a = document.createElement('a'); a.href = canvas.current.toDataURL('image/png'); a.download = `ship-seed${downloadSeed}.png`; a.click();
   }
   return <>
-    <header><h1>Geomorph WFC</h1><p id="intro">Builds a Traveller starship deck plan from Robert Pearce's geomorph tiles. A solver places whole tiles so that walls, doors and the hull line up, and tells you each step as it goes.</p></header>
+    <header><h1>Geomorph WFC</h1><p id="intro">Builds a Traveller starship deck plan from Robert Pearce's geomorph tiles. A solver places whole tiles so that walls, doors and the hull line up; engine exhausts may only fire into clear open space, never into the ship or at another engine.</p></header>
     <main className="workspace">
       <section id="result" aria-labelledby="result-heading" aria-busy={busy}>
         <h2 id="result-heading">Deck plan</h2><p id="status" aria-live="off">{status}</p>

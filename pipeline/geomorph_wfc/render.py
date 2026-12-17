@@ -67,10 +67,34 @@ def is_connected(ts: TileSet, grid: np.ndarray) -> bool:
             if n.piece < 0:
                 continue
             a, b = c.socks[d], n.socks[OPPOSITE[d]]
-            if a.startswith("@") or "." in a or "." in b:
+            port_here = bool(c.ports >> d & 1)
+            port_there = bool(n.ports >> OPPOSITE[d] & 1)
+            if (not port_here and not port_there) and (a.startswith("@") or "." in a or "." in b):
                 seen.add((nx, ny))
                 todo.append((nx, ny))
     return len(seen) == len(occupied)
+
+
+def exhaust_clear(ts: TileSet, grid: np.ndarray) -> bool:
+    """Every engine port must have an unobstructed line to open space: no
+    deck cell anywhere along its firing line. This forbids both engines
+    firing into the hull and engines firing at one another."""
+    h, w = grid.shape
+    for y in range(h):
+        for x in range(w):
+            c = ts.chunks[grid[y, x]]
+            if c.piece < 0 or not c.ports:
+                continue
+            for d, (dx, dy) in enumerate(DIRS):
+                if not (c.ports >> d & 1):
+                    continue
+                nx, ny = x + dx, y + dy
+                while 0 <= nx < w and 0 <= ny < h:
+                    if ts.chunks[grid[ny, nx]].piece >= 0:
+                        return False
+                    nx += dx
+                    ny += dy
+    return True
 
 
 def tile_names(ts: TileSet, grid: np.ndarray) -> list[str]:

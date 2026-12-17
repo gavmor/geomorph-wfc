@@ -30,6 +30,7 @@ Deploy: pushing to `main` runs `.github/workflows/deploy.yml`, which downloads t
 - **Cells**: 10x10 map squares (50 ft). Corners are 1x1, edges 2x1, cores and ends 2x2. Each tile is cut into 1x1 chunks; sides between sibling chunks accept only that sibling, so whole tiles are always placed.
 - **Sockets**: tiles carry no connection data, so each side is read off the picture. The boundary is cut into quarter-square segments and each is `#` (ink: wall or door frame), `.` (opaque non-ink: door opening) or `_` (transparent). Facing sockets may differ by up to 3 segments, because the two halves of a door glyph are drawn about a segment apart.
 - **Hull**: a side that is at least 90% `_` is open space. It may only face the map edge or an empty cell, never another tile. The web solver gets this by solving on the grid plus a one-cell ring of empty space.
+- **Engines**: the four tiles with manoeuvre drives (361, 584, 713, 716) carry exhaust-port sides in the catalogue data. A port may only face empty space, never another tile, and its firing line must stay clear all the way out of the grid, so engines cannot fire into the hull or at one another across a gap.
 - **Rotations**: all four, plus the mirrored tiles already in the set. Tokens, vehicles and hull add-ons (no door on any side) are skipped.
 
 ## Limits

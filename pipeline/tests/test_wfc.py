@@ -4,7 +4,7 @@ from pathlib import Path
 import numpy as np
 import pytest
 
-from geomorph_wfc.render import is_connected, placed_pieces
+from geomorph_wfc.render import exhaust_clear, is_connected, placed_pieces
 from geomorph_wfc.tileset import DIRS, OPPOSITE, VOID, Chunk, Piece, TileSet, _piece_chunks
 from geomorph_wfc.wfc import Solver
 
@@ -104,3 +104,43 @@ def test_real_tiles_adjacent_sockets_are_compatible():
                     else:
                         assert sum(p != q for p, q in zip(sa, sb)) <= 3
                         assert sa.count("_") < 36 and sb.count("_") < 36  # no hull-to-hull between tiles
+
+
+@pytest.mark.skipif(not REAL, reason="set GEOMORPH_TILES to the unzipped Geomorphs.zip")
+def test_engine_ports_only_face_empty_and_fire_clear():
+    from geomorph_wfc.tileset import load_tileset
+
+    ts = load_tileset(str(REAL))
+    port_chunks = [k for k, c in enumerate(ts.chunks) if c.ports]
+    assert port_chunks, "expected engine exhaust ports in the tile set"
+    solver = Solver(ts, 2, 1, np.ones((1, 2), bool), seed=0)
+    for k in port_chunks:
+        for d in range(4):
+            if not (ts.chunks[k].ports >> d & 1):
+                continue
+            row = np.zeros(ts.n, bool)
+            row[k] = True
+            allowed = solver._allowed(row, d)
+            assert allowed.sum() == 1 and allowed[ts.empty]
+            empty_row = np.zeros(ts.n, bool)
+            empty_row[ts.empty] = True
+            assert solver._allowed(empty_row, OPPOSITE[d])[k]
+    # Two 361 tiles firing at one another across an empty cell are rejected.
+    a = [k for k, c in enumerate(ts.chunks) if c.piece >= 0 and ts.pieces[c.piece].name.startswith("361 ")
+         and ts.pieces[c.piece].rot == 0]
+    b = [k for k, c in enumerate(ts.chunks) if c.piece >= 0 and ts.pieces[c.piece].name.startswith("361 ")
+         and ts.pieces[c.piece].rot == 2]
+    assert len(a) == len(b) == 2
+
+    def grid(rows):
+        g = np.empty((len(rows), len(rows[0])), dtype=object)
+        for y, row in enumerate(rows):
+            for x, k in enumerate(row):
+                g[y, x] = k
+        return g
+
+    w = 2
+    assert exhaust_clear(ts, grid([a]))
+    assert exhaust_clear(ts, grid([[ts.empty] * w, [ts.empty] * w, a]))
+    assert not exhaust_clear(ts, grid([b, [ts.empty] * w, a]))
+    assert not exhaust_clear(ts, grid([[0] * w, a]))

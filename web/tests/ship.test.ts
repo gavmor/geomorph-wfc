@@ -1,7 +1,7 @@
 import { existsSync, readFileSync } from "node:fs";
 import { describe, expect, it } from "vitest";
-import { generate, isConnected, parseShape, type Frame } from "../src/ship";
-import { Tileset, type TilesetData } from "../src/tileset";
+import { generate, exhaustClear, isConnected, parseShape, type Frame } from "../src/ship";
+import { Tileset, isPort, opposite, type TilesetData } from "../src/tileset";
 
 const path = new URL("../public/tileset.json", import.meta.url);
 const present = existsSync(path);
@@ -95,5 +95,43 @@ describe.skipIf(!present)("real geomorph tileset", () => {
   it("reports an unfillable silhouette instead of looping", () => {
     const { width, height, mask } = parseShape("######\n######\n######");
     expect(generate(ts, { width, height, mask, seed: 1, attempts: 3 })).toBeNull();
+  });
+
+  it("keeps engine exhausts facing open space, never another tile", () => {
+    const portChunks = data.ports!.flatMap((mask, k) => (mask ? [k] : []));
+    expect(portChunks.length).toBeGreaterThan(0);
+    for (const k of portChunks) {
+      const mask = data.ports![k]!;
+      for (let d = 0; d < 4; d++) {
+        if (!((mask >> d) & 1)) continue;
+        expect(ts.adjacency.allowed(d, k)).toEqual([data.empty]);
+        expect(ts.adjacency.allowed(opposite(d), data.empty)).toContain(k);
+      }
+    }
+    // No ordinary tile side may be placed against any exhaust port.
+    for (let origin = 0; origin < data.chunks.length; origin++) {
+      if (origin === data.empty) continue;
+      for (let d = 0; d < 4; d++) {
+        const facing = ts.adjacency.allowed(d, origin);
+        expect(facing.some((k) => isPort(data, k, (d + 2) % 4))).toBe(false);
+      }
+    }
+  });
+
+  it("rejects an exhaust firing at a cell or at a facing engine across a gap", () => {
+    const tile = (name: string, rot: number) =>
+      data.tiles.findIndex((t) => t.name.startsWith(name + " ") && t.rot === rot);
+    const chunksOf = (tileIndex: number) =>
+      data.chunks.flatMap(([ti], k) => (ti === tileIndex ? [k] : []));
+    const a = chunksOf(tile("361", 0)); // exhaust north
+    const b = chunksOf(tile("361", 2)); // exhaust south
+    expect(a.length).toBe(2);
+    expect(b.length).toBe(2);
+    const empty = data.empty;
+    const width = 2;
+    expect(exhaustClear(ts, { width, height: 1, cells: Int32Array.from(a) })).toBe(true);
+    expect(exhaustClear(ts, { width, height: 3, cells: Int32Array.from([empty, empty, empty, empty, ...a]) })).toBe(true);
+    expect(exhaustClear(ts, { width, height: 2, cells: Int32Array.from([0, 0, ...a]) })).toBe(false);
+    expect(exhaustClear(ts, { width, height: 3, cells: Int32Array.from([...b, empty, empty, ...a]) })).toBe(false);
   });
 });

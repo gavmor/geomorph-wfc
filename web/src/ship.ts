@@ -166,6 +166,10 @@ export function generate(ts: Tileset, opts: ShipOptions): Ship | null {
       frame("rejected: doors do not connect every tile");
       continue;
     }
+    if (!exhaustClear(ts, ship)) {
+      frame("rejected: engine exhaust would hit the ship or another engine");
+      continue;
+    }
     frame("accepted");
     return ship;
   }
@@ -211,6 +215,33 @@ export function isConnected(ts: Tileset, ship: Ship): boolean {
     }
   }
   return seen.size === all.length;
+}
+
+/** Every engine port must have a clear firing line to open space: no deck
+ *  cell anywhere ahead of the nozzle. Stops engines firing into the hull or
+ *  at one another across a gap. */
+export function exhaustClear(ts: Tileset, ship: Pick<Ship, "width" | "height" | "cells">): boolean {
+  const { width: w, height: h, cells } = ship;
+  const dx = [0, 1, 0, -1];
+  const dy = [-1, 0, 1, 0];
+  for (let y = 0; y < h; y++) {
+    for (let x = 0; x < w; x++) {
+      const k = cells[y * w + x]!;
+      if (ts.data.chunks[k]![0] < 0) continue;
+      const ports = ts.data.ports?.[k] ?? 0;
+      for (let d = 0; d < 4; d++) {
+        if (!((ports >> d) & 1)) continue;
+        let nx = x + dx[d]!;
+        let ny = y + dy[d]!;
+        while (nx >= 0 && ny >= 0 && nx < w && ny < h) {
+          if (ts.data.chunks[cells[ny * w + nx]!]![0] >= 0) return false;
+          nx += dx[d]!;
+          ny += dy[d]!;
+        }
+      }
+    }
+  }
+  return true;
 }
 
 /** "####/.##." style silhouette: any character other than '.' or space is hull. */

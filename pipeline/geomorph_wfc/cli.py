@@ -9,7 +9,7 @@ from pathlib import Path
 
 import numpy as np
 
-from .render import is_connected, placed_pieces, render, tile_names
+from .render import exhaust_clear, is_connected, placed_pieces, render, tile_names
 from .tileset import load_tileset
 from .wfc import Solver
 
@@ -70,6 +70,9 @@ def main(argv: list[str] | None = None) -> int:
             continue
         if not a.keep_disconnected and not is_connected(ts, grid):
             print(f"attempt {attempt}: disconnected, rejected", file=sys.stderr)
+            continue
+        if not exhaust_clear(ts, grid):
+            print(f"attempt {attempt}: engine exhaust obstructed, rejected", file=sys.stderr)
             continue
         missing = [k for k in a.require if not any(k.lower() in n.lower() for n in names)]
         if missing:
