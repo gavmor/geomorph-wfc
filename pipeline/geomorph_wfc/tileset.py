@@ -17,6 +17,7 @@ from pathlib import Path
 import numpy as np
 
 from .sockets import SEG_PX, SIDES, SQUARE_PX, edge_sockets, load_rgba, tile_squares
+from .zones import ZONE_LOUD, ZONE_PERSONNEL, classify_zone
 
 CELL_SQUARES = 10
 SEGS_PER_CELL = CELL_SQUARES * SQUARE_PX // SEG_PX  # 40
@@ -45,6 +46,7 @@ class Piece:
     rot: int  # quarter turns applied to the image (np.rot90 k)
     cw: int  # width in cells after rotation
     ch: int
+    zone: int = 0  # acoustic zone bits from zones.py
 
 @dataclass(frozen=True)
 class Chunk:
@@ -71,6 +73,12 @@ class TileSet:
         for k, c in enumerate(chunks):
             for d in range(4):
                 self.port[d, k] = bool(c.ports & (1 << d))
+        # Acoustic zoning: loud tiles may not share a wall with personnel tiles.
+        self.zone = np.array([pieces[c.piece].zone if c.piece >= 0 else 0 for c in chunks], dtype=np.uint8)
+        self.loud = (self.zone & ZONE_LOUD) != 0
+        self.personnel = (self.zone & ZONE_PERSONNEL) != 0
+        # profile bits used by the solver's socket cache: 1 = origin is personnel, 2 = origin is loud
+        self.profile = self.personnel.astype(np.uint8) | (self.loud.astype(np.uint8) << 1)
         self._build_compat()
 
     # -- compatibility tables -------------------------------------------------
@@ -213,7 +221,7 @@ def load_tileset(root: str | Path, rotations: tuple[int, ...] = (0, 1, 2, 3), li
                 for side in ENGINE_PORTS.get(path.stem.split()[0], ()):
                     ports |= 1 << ((SIDES.index(side) - rot) % 4)
                 pid = len(pieces)
-                pieces.append(Piece(pid, path, path.stem, rot, cw, ch))
+                pieces.append(Piece(pid, path, path.stem, rot, cw, ch, classify_zone(path.stem)))
                 chunks.extend(_piece_chunks(pid, sides, cw, ch, ports))
             if limit and len(pieces) >= limit:
                 break

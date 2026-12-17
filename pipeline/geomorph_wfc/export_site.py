@@ -27,7 +27,7 @@ def tileset_to_json(ts: TileSet, root: Path, scale: int) -> tuple[dict, dict[str
     tiles = []
     for p in ts.pieces:
         n = images.setdefault(str(p.path.relative_to(root)), len(images))
-        tiles.append({"name": p.name, "img": n, "rot": p.rot, "cw": p.cw, "ch": p.ch})
+        tiles.append({"name": p.name, "img": n, "rot": p.rot, "cw": p.cw, "ch": p.ch, "zone": p.zone})
     data = {
         "cellPx": CELL_SQUARES * SQUARE_PX // scale,
         "marginPx": MARGIN_PX // scale,

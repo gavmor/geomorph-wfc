@@ -1,7 +1,7 @@
 import { existsSync, readFileSync } from "node:fs";
 import { describe, expect, it } from "vitest";
 import { generate, exhaustClear, isConnected, parseShape, type Frame } from "../src/ship";
-import { Tileset, isPort, opposite, type TilesetData } from "../src/tileset";
+import { Tileset, isPort, opposite, ZONE_LOUD, ZONE_PERSONNEL, type TilesetData } from "../src/tileset";
 
 const path = new URL("../public/tileset.json", import.meta.url);
 const present = existsSync(path);
@@ -31,7 +31,13 @@ describe.skipIf(!present)("real geomorph tileset", () => {
           if (s < 0) expect(data.partner[k]![d]).toBe(n);
           else {
             expect(t).toBeGreaterThanOrEqual(0);
-            expect(data.match[s]).toContain(t);
+            expect(ts.adjacency.allowed(d, k)).toContain(n);
+          }
+          // loud and personnel tiles may not share an edge (unless they are chunks of one tile)
+          const pa = data.chunks[k]![0], pb = data.chunks[n]![0];
+          if (pa >= 0 && pb >= 0 && pa !== pb) {
+            const za = data.tiles[pa]!.zone ?? 0, zb = data.tiles[pb]!.zone ?? 0;
+            expect(Boolean((za & ZONE_LOUD && zb & ZONE_PERSONNEL) || (za & ZONE_PERSONNEL && zb & ZONE_LOUD))).toBe(false);
           }
         }
       }

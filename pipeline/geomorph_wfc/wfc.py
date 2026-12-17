@@ -74,16 +74,26 @@ class Solver:
         """Chunks that may sit in direction d of any chunk still possible in `row`."""
         ts = self.ts
         idx = np.flatnonzero(row)
-        ext = np.unique(ts.ext_id[d, idx[~ts.port[d, idx]]])
-        key = (d, ext.tobytes())
-        hit = self._cache.get(key)
-        if hit is None:
-            ext_only = ext[ext >= 0]
-            hit = ts.sock_ok[d][ext_only].any(axis=0) if len(ext_only) else np.zeros(ts.n, dtype=bool)
-            if len(self._cache) > 20000:
-                self._cache.clear()
-            self._cache[key] = hit
-        out = hit.copy()
+        out = np.zeros(ts.n, dtype=bool)
+        for profile in range(4):
+            sub = idx[ts.profile[idx] == profile]
+            if len(sub) == 0:
+                continue
+            nonport = sub[~ts.port[d, sub]]
+            ext = np.unique(ts.ext_id[d, nonport])
+            key = (d, profile, ext.tobytes())
+            hit = self._cache.get(key)
+            if hit is None:
+                ext_only = ext[ext >= 0]
+                hit = ts.sock_ok[d][ext_only].any(axis=0) if len(ext_only) else np.zeros(ts.n, dtype=bool)
+                if profile & 1:  # personnel next to loud is forbidden
+                    hit &= ~ts.loud
+                if profile & 2:  # loud next to personnel is forbidden
+                    hit &= ~ts.personnel
+                if len(self._cache) > 20000:
+                    self._cache.clear()
+                self._cache[key] = hit
+            out |= hit
         partners = ts.partner[d, idx]
         out[partners[partners >= 0]] = True
         if ts.port[d, idx].any():  # engine exhaust may only face empty space

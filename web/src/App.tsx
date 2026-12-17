@@ -5,6 +5,7 @@ import { FACILITIES, displayName, facilityCounts } from './facilities';
 import { drawBoard, drawShip } from './render';
 import type { Frame, Ship } from './ship';
 import type { TilesetData } from './tileset';
+import { zoneNames } from './tileset';
 import type { Request, Response } from './worker';
 
 const base = import.meta.env.BASE_URL;
@@ -233,13 +234,13 @@ function ShipApp() {
     const a = document.createElement('a'); a.href = canvas.current.toDataURL('image/png'); a.download = `ship-seed${downloadSeed}.png`; a.click();
   }
   return <>
-    <header><h1>Geomorph WFC</h1><p id="intro">Builds a Traveller starship deck plan from Robert Pearce's geomorph tiles. A solver places whole tiles so that walls, doors and the hull line up; engine exhausts may only fire into clear open space, never into the ship or at another engine.</p></header>
+    <header><h1>Geomorph WFC</h1><p id="intro">Builds a Traveller starship deck plan from Robert Pearce's geomorph tiles. A solver places whole tiles so that walls, doors and the hull line up; engine exhausts may only fire into clear open space, never into the ship or at another engine; and loud machinery may not share a wall with personnel rooms unless a utility space sits between them.</p></header>
     <main className="workspace">
       <section id="result" aria-labelledby="result-heading" aria-busy={busy}>
         <h2 id="result-heading">Deck plan</h2><p id="status" aria-live="off">{status}</p>
         <p id="announce" className="sr-only" role="status" aria-live="polite">{announcement}</p>
         <canvas id="ship" ref={canvas} role="img" aria-label={ship ? `Generated deck plan: ${ship.placements.length} decks on a ${ship.width} by ${ship.height} grid of 50-foot cells. The list of decks follows.` : 'No deck plan generated yet'} aria-describedby="parts-heading" hidden={!canvasVisible} />
-        <div id="parts-box" hidden={!ship}><h3 id="parts-heading">Decks used</h3><ol id="parts">{ship?.placements.map((p, i) => { const t = data!.tiles[p.tile]!; return <li key={i}>Row {p.y + 1}, column {p.x + 1}: {displayName(t.name)} ({t.cw} by {t.ch} cells{t.rot ? `, turned ${t.rot * 90}°` : ''})</li>; })}</ol></div>
+        <div id="parts-box" hidden={!ship}><h3 id="parts-heading">Decks used</h3><ol id="parts">{ship?.placements.map((p, i) => { const t = data!.tiles[p.tile]!; return <li key={i}>Row {p.y + 1}, column {p.x + 1}: {displayName(t.name)} ({t.cw} by {t.ch} cells{t.rot ? `, turned ${t.rot * 90}°` : ''}{zoneNames(t.zone).length ? `; ${zoneNames(t.zone).join(', ')}` : ''})</li>; })}</ol></div>
       </section>
       <form id="controls" aria-describedby="intro" onSubmit={(e) => { void generate(e); }}>
         <h2 className="settings-title">Ship settings</h2>
