@@ -39,7 +39,7 @@ Deploy: pushing to `main` runs `.github/workflows/deploy.yml`, which downloads t
 - Edge matching is pictorial: wall, door and hull continuity is checked, not whether a corridor continues into a corridor.
 - Some fixed silhouettes have no solution with this tile set (a plain 6x3 rectangle, for example). The solver proves that in a couple of seconds and reports it. "Let the solver choose the silhouette" avoids it.
 - "Must include" guarantees a keyword appears at least once, not exactly once. Matching is against the whole deck name, parenthesised features included.
-- Solving takes about 3 s for 7x4 and about 8 s for 10x6 up to 12x8 in a browser (single-threaded WebAssembly; most of it is grounding the rules). Memory plateaus at roughly 400 MB for the solver worker on large grids, which may be tight on phones.
+- Solving takes about 3 s for 7x4, about 9 s for 10x6 and about 23 s for 12x8 (the largest the form allows) in a browser: single-threaded WebAssembly, and most of the time is grounding the rules. Measured in Node, whole-process memory peaks near 420 MB, 610 MB and 840 MB for those sizes (238 MB of that is the idle baseline), so the largest grids may be too heavy for phones. Untested on a phone.
 - Tile frequency is uniform: every deck orientation is equally likely, so rare decks show up more often than a weighted generator would show them.
 - Only the first-generation "Geomorphs" set is used. Starship Geomorphs 2.0 and Adventure Class are other zips on the same page.
 
