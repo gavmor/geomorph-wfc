@@ -45,7 +45,7 @@ Deploy: pushing to `main` runs `.github/workflows/deploy.yml`, which downloads t
 
 ## Licence and attribution
 
-Code: MIT (`LICENSE`). Tile art: Starship Geomorphs v2.0 © 2020 Pearce Design Studio, LLC; conversion © 2020 Eric B. Smith; both CC BY-NC 4.0. The Traveller game in all forms is owned by Far Future Enterprises; the site is for personal, non-commercial use under their web-site and fanzine permission.
+Code: GPL-3.0-only (`LICENSE`), from 2026-12-17; earlier commits were published under the MIT licence. The code and tile metadata may draw on [geomorph-shipyard](https://gitlab.com/IvanSanchez/geomorph-shipyard) by Iván Sánchez Ortega (GPLv3), which is why the licence changed. Tile art: Starship Geomorphs v2.0 © 2020 Pearce Design Studio, LLC; conversion © 2020 Eric B. Smith; both CC BY-NC 4.0, shipped as separate assets and not part of the GPL-licensed code (geomorph-shipyard pairs GPLv3 code with the same images the same way). The Traveller game in all forms is owned by Far Future Enterprises; the site is for personal, non-commercial use under their web-site and fanzine permission.
 
 ## Prior art
 

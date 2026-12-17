@@ -2,6 +2,7 @@
   "name": "geomorph-wfc-web",
   "version": "0.1.0",
   "private": true,
+  "license": "GPL-3.0-only",
   "description": "Wave function collapse for Traveller starship geomorphs, in the browser",
   "type": "module",
   "scripts": {

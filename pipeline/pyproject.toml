@@ -3,6 +3,8 @@ name = "geomorph-wfc-pipeline"
 version = "0.1.0"
 description = "Build-time tileset extractor and exporter for geomorph-wfc"
 requires-python = ">=3.11"
+license = "GPL-3.0-only"
+license-files = ["../LICENSE"]
 dependencies = ["numpy", "pillow"]
 
 [project.optional-dependencies]
