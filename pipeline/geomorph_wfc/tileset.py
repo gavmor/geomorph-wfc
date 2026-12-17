@@ -15,6 +15,7 @@ from pathlib import Path
 
 import numpy as np
 
+from .shipyard import Econ, econ_for
 from .sockets import SEG_PX, SIDES, SQUARE_PX, edge_sockets, load_rgba, tile_squares
 from .zones import classify_zone
 
@@ -43,6 +44,7 @@ class Piece:
     cw: int  # width in cells after rotation
     ch: int
     zone: int = 0  # acoustic zone bits from zones.py
+    econ: Econ | None = None  # tonnage and usage from geomorph-shipyard; None if the tile is not in its data
 
 
 @dataclass(frozen=True)
@@ -146,7 +148,7 @@ def _piece_chunks(pid: int, sides: dict[str, str], cw: int, ch: int, ports: int 
 
 
 def load_tileset(root: str | Path, rotations: tuple[int, ...] = (0, 1, 2, 3), limit: int | None = None,
-                 include: str | None = None) -> TileSet:
+                 include: str | None = None, shipyard: dict[str, list[dict]] | None = None) -> TileSet:
     root = Path(root)
     pieces: list[Piece] = []
     chunks: list[Chunk] = []
@@ -173,7 +175,8 @@ def load_tileset(root: str | Path, rotations: tuple[int, ...] = (0, 1, 2, 3), li
                 for side in ENGINE_PORTS.get(path.stem.split()[0], ()):
                     ports |= 1 << ((SIDES.index(side) - rot) % 4)
                 pid = len(pieces)
-                pieces.append(Piece(pid, path, path.stem, rot, cw, ch, classify_zone(path.stem)))
+                econ = econ_for(path.stem, shipyard, cw * ch) if shipyard else None
+                pieces.append(Piece(pid, path, path.stem, rot, cw, ch, classify_zone(path.stem), econ))
                 chunks.extend(_piece_chunks(pid, sides, cw, ch, ports))
             if limit and len(pieces) >= limit:
                 break

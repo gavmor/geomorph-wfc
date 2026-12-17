@@ -11,12 +11,20 @@ rules file holds no data and this file holds no logic:
   loud(T). personnel(T).  acoustic zone tags (see zones.py)
   match(S1,S2).         socket S1 may face socket S2 across an edge
   empty_socket(S).      the socket of empty space, which hull sides face
+
+and, for tiles found in geomorph-shipyard's data (see shipyard.py):
+
+  tons(T,N).            total dTons (sum of the tile's usage breakdown)
+  attr(K,T,V).          V dTons of fuel / eng / cargo, or V berths, for tile T
+                        (K = fuel, eng, cargo, berths); zero values are omitted
 """
 
 from __future__ import annotations
 
 from .tileset import TileSet
 from .zones import ZONE_LOUD, ZONE_PERSONNEL
+
+ATTRS = ("fuel", "eng", "cargo", "berths")
 
 
 def tileset_to_lp(ts: TileSet) -> str:
@@ -30,6 +38,12 @@ def tileset_to_lp(ts: TileSet) -> str:
             out.append(f"loud({p.pid}).")
         if p.zone & ZONE_PERSONNEL:
             out.append(f"personnel({p.pid}).")
+        if p.econ:
+            out.append(f"tons({p.pid},{p.econ.tons}).")
+            for kind in ATTRS:
+                value = getattr(p.econ, kind)
+                if value:
+                    out.append(f"attr({kind},{p.pid},{value}).")
     for k, c in enumerate(ts.chunks):
         if c.piece < 0:
             continue

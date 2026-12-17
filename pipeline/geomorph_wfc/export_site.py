@@ -19,8 +19,11 @@ from pathlib import Path
 from PIL import Image
 
 from .lp import tileset_to_lp
+from .shipyard import load_shipyard
 from .sockets import MARGIN_PX, SQUARE_PX
 from .tileset import CELL_SQUARES, TileSet, load_tileset
+
+SHIPYARD_DIR = Path(__file__).resolve().parent.parent / "data" / "geomorph-shipyard"
 
 
 def tileset_to_json(ts: TileSet, root: Path, scale: int) -> tuple[dict, dict[str, int]]:
@@ -29,7 +32,12 @@ def tileset_to_json(ts: TileSet, root: Path, scale: int) -> tuple[dict, dict[str
     tiles = []
     for p in ts.pieces:
         n = images.setdefault(str(p.path.relative_to(root)), len(images))
-        tiles.append({"name": p.name, "img": n, "rot": p.rot, "cw": p.cw, "ch": p.ch, "zone": p.zone})
+        tile = {"name": p.name, "img": n, "rot": p.rot, "cw": p.cw, "ch": p.ch, "zone": p.zone}
+        if p.econ:  # dTons and what they are used for, from geomorph-shipyard; absent when the tile is not in its data
+            e = p.econ
+            tile["hg"] = {"tons": e.tons, "fuel": e.fuel, "eng": e.eng, "cargo": e.cargo,
+                          "berths": e.berths, "rooms": e.rooms, "uses": dict(e.uses), "exact": int(e.exact)}
+        tiles.append(tile)
     data = {
         "cellPx": CELL_SQUARES * SQUARE_PX // scale,
         "marginPx": MARGIN_PX // scale,
@@ -59,7 +67,7 @@ def main(argv: list[str] | None = None) -> int:
     ap.add_argument("--scale", type=int, default=4, help="image downscale divisor (60 px/square / scale)")
     a = ap.parse_args(argv)
 
-    ts = load_tileset(a.tiles)
+    ts = load_tileset(a.tiles, shipyard=load_shipyard(SHIPYARD_DIR))
     data, images = tileset_to_json(ts, a.tiles, a.scale)
     out = a.public / "tiles"
     out.mkdir(parents=True, exist_ok=True)
@@ -70,7 +78,9 @@ def main(argv: list[str] | None = None) -> int:
     (a.public / "tileset.json").write_text(json.dumps(data, separators=(",", ":")))
     (a.public / "tileset.lp").write_text(tileset_to_lp(ts))
     size = sum(p.stat().st_size for p in out.glob("*.webp"))
-    print(f"{len(ts.pieces)} orientations, {ts.n} chunks, {len(images)} images, {size / 1e6:.1f} MB of WebP")
+    with_data = sum(1 for p in ts.pieces if p.econ)
+    approx = sum(1 for p in ts.pieces if p.econ and not p.econ.exact) // 4
+    print(f"{len(ts.pieces)} orientations ({with_data} with shipyard tonnage, about {approx} designs by catalogue number only), {ts.n} chunks, {len(images)} images, {size / 1e6:.1f} MB of WebP")
     return 0
 
 
